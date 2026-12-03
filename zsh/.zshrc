@@ -47,7 +47,10 @@ ZSH_THEME="spaceship-prompt/spaceship"
 SPACESHIP_CHAR_SYMBOL="⭐️ "
 SPACESHIP_TIME_SHOW=true
 SPACESHIP_PROMPT_ASYNC=true
-SPACESHIP_GIT_ASYNC=false
+# Git info is drawn after the prompt appears. Sync, every prompt waited for
+# several git commands (0.5 s or more in Discovery, worse while Sophos scans).
+# The second-line glitch of 3f3e410 came from the OSC 7 printf, fixed there.
+SPACESHIP_GIT_ASYNC=true
 SPACESHIP_PROMPT_ADD_NEWLINE=false
 SPACESHIP_PROMPT_SEPARATE_LINE=false
 SPACESHIP_RPROMPT_ADD_NEWLINE=true
