@@ -2,6 +2,8 @@
     path = ~/.gitconfig-company
 [includeIf "gitdir:~/Personal/"]
     path = ~/.gitconfig-personal
+[includeIf "gitdir:~/CC/"]
+    path = ~/.gitconfig-cc
 
 [alias]
 	root = rev-parse --show-toplevel
