@@ -166,8 +166,7 @@
     "gitlens.graph.minimap.enabled": false,
     "redhat.telemetry.enabled": true,
     "vs-kubernetes": {
-        "vscode-kubernetes.minikube-path-mac": "/Users/kdvu/.vs-kubernetes/tools/minikube/darwin-arm64/minikube",
-        "vs-kubernetes.minikube-show-information-expiration": "2026-07-30T16:51:17.819Z"
+        "vscode-kubernetes.minikube-path-mac": "/Users/kdvu/.vs-kubernetes/tools/minikube/darwin-arm64/minikube"
     },
     "chat.mcp.gallery.enabled": true,
     "github.copilot.enable": {
