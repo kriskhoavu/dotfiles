@@ -24,6 +24,9 @@ gui:
 # unified diff on its own when the pane is too narrow for two readable columns,
 # so this stays sane in a split or a small window.
 git:
+  # No `git fetch --all` on start and every 60 s: each fetch starts several
+  # processes, and Sophos makes every process start slow. Press `f` to fetch.
+  autoFetch: false
   diffRenderers:
     - colorArg: always
       command: delta --dark --paging=never --side-by-side --width=$COLUMNS
