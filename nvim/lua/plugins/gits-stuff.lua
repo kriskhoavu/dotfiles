@@ -15,6 +15,27 @@ local function close_keys()
     }
 end
 
+-- File panel j/k: move, then show the diff of a file line at once (as Enter
+-- does), keeping the cursor in the panel. Directory lines only get the cursor:
+-- Enter on them folds, which j/k must not do.
+local function move_and_show(key)
+    return function()
+        vim.cmd("normal! " .. vim.v.count1 .. key)
+        local view = require("diffview.lib").get_current_view()
+        local item = view and view.panel and view.panel:get_item_at_cursor()
+        if item and type(item.collapsed) ~= "boolean" and item ~= view.cur_entry then
+            view:set_file(item, false)
+        end
+    end
+end
+
+local function file_panel_keys()
+    local keys = close_keys()
+    table.insert(keys, { "n", "j", move_and_show("j"), { desc = "Next line, show its diff" } })
+    table.insert(keys, { "n", "k", move_and_show("k"), { desc = "Previous line, show its diff" } })
+    return keys
+end
+
 return {
     {
         "lewis6991/gitsigns.nvim",
@@ -104,7 +125,7 @@ return {
         opts = {
             keymaps = {
                 view = close_keys(),
-                file_panel = close_keys(),
+                file_panel = file_panel_keys(),
                 file_history_panel = close_keys(),
             },
         },
