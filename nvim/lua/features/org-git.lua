@@ -5,9 +5,9 @@
 -- Discovery must match tmux/scripts/tmux-org-tabs.sh: <root>/*/.git exists,
 -- one level down, so worktrees and submodules count.
 
-local lazygit = require("lazygit-cmd")
-local chips = require("tmux-chips")
-local floats = require("floating-helpers")
+local lazygit = require("features.lazygit-cmd")
+local chips = require("ui.tmux-chips")
+local floats = require("ui.floats")
 
 local M = {}
 
@@ -29,7 +29,7 @@ local hide
 local settle_terminal_view
 local row_to_repo, repo_to_row = {}, {}
 
--- Alt-h / Alt-l wrap through the overview. Passed to floating-helpers, which
+-- Alt-h / Alt-l wrap through the overview. Passed to ui/floats.lua, which
 -- would otherwise kill those keys.
 local nav = {
 	prev = function()
@@ -464,7 +464,7 @@ local function repo_buf(repo)
 	state.bufs[repo.path] = buf
 	floats.attach(state.win, buf, { label = "the org git float", nav = nav })
 
-	-- on_enter is registered after vim-options.lua's autocmd, so the winbar it
+	-- on_enter is registered after core/terminal-mode.lua's autocmd, so the winbar it
 	-- clears comes back in the same tick.
 	lazygit.start({
 		cwd = repo.path,
@@ -491,7 +491,7 @@ local function repo_buf(repo)
 end
 
 -- A lazygit frame fills the window, so any scrolloff shifts it; reset on each
--- tab as the window is reused. Also restores the tabline, which vim-options.lua
+-- tab as the window is reused. Also restores the tabline, which core/terminal-mode.lua
 -- clears for terminal buffers.
 settle_terminal_view = function()
 	if not vim.api.nvim_win_is_valid(state.win) then

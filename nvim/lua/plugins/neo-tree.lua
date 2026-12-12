@@ -242,7 +242,7 @@ return {
           -- The tree window shows the file now, so it counts as an editing one.
           local target = vim.tbl_filter(function(w)
             return w ~= neotree_win_id
-          end, require("edit-windows").list())[1]
+          end, require("util.edit-windows").list())[1]
 
           if target then
             vim.api.nvim_win_set_buf(target, buf)

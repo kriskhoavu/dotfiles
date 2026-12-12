@@ -6,7 +6,7 @@
 # cwd is the server's, hence the binding passes a path).
 #
 # Repos: <root>/*/.git, tested with -e so worktrees and submodules (.git is a
-# file) count. Must match nvim/lua/org-git.lua.
+# file) count. Must match nvim/lua/features/org-git.lua.
 #
 # Re-running syncs: windows are matched by NAME (automatic-rename uses the cwd
 # basename, so hand-opened shells match too), only missing ones are added,

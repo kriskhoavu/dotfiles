@@ -29,7 +29,7 @@ The tabs are read from this file's `##` headings every time the float opens, so 
 
 ### Floating Windows
 
-Every float in this config is built by one function (`nvim/lua/floating-helpers.lua`), so they look and behave alike no matter which one you opened. Five of them exist:
+Every float in this config is built by one function (`nvim/lua/ui/floats.lua`), so they look and behave alike no matter which one you opened. Five of them exist:
 
 | Float          | Opens with        | Tabs | Pressing it again |
 |----------------|-------------------|------|--------------------|
@@ -165,7 +165,7 @@ Stage and unstage only move that mark, so they can never lose work. **Reset is t
 
 ### Org Git: Many Repos At Once
 
-Source: `nvim/lua/org-git.lua`
+Source: `nvim/lua/features/org-git.lua`
 
 `\3` shows one repo — the one you are in. `\4` shows **all of them**: a folder of sibling repos (a GitHub org checked out side by side, like `fen`) becomes tabs in one float, with an overview tab across the whole set. The org root is found on every open: the directory you are in if it holds repos, otherwise the parent of the repo you are in.
 
@@ -207,7 +207,7 @@ Note `gd`, `gr` and `gs` do something different inside the Git status tree (`\gs
 | `\e`        | Normal         | Read the full error under the cursor.              | For messages too long to fit inline. `\ce` copies it to the clipboard.                           |
 | `\q`        | Normal         | Collect every problem in the file into a list.     | Then `:cnext` / `:cprev` to work through them. Better than `]d` for a long list.                 |
 | `\fm`       | Normal         | Reformat the whole file.                           | Uses whatever formatter this filetype is configured with.                                        |
-| `\gf`       | Normal, Visual | Reformat via none-ls instead.                      | Use when `\fm` does nothing, i.e. the language server has no formatter of its own.               |
+| `\gf`       | Normal, Visual | Reformat via conform instead.                       | Use when `\fm` does nothing, i.e. the language server has no formatter of its own.               |
 | `\co`       | Normal, Java   | Sort the imports and drop the unused ones.         | Java only.                                                                                       |
 | `\crv`      | Normal, Java   | Pull the expression under the cursor into a variable. | Java only. Put the cursor on the expression first.                                            |
 | `\crc`      | Normal, Java   | Same, but as a constant.                           | Java only.                                                                                       |

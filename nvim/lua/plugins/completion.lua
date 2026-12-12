@@ -8,7 +8,7 @@ return {
 	event = "InsertEnter",
 	dependencies = { "rafamadriz/friendly-snippets" },
 	opts = {
-		-- Off in prompts and in files lua/bigfile.lua marks.
+		-- Off in prompts and in files lua/core/bigfile.lua marks.
 		enabled = function()
 			return vim.bo.buftype ~= "prompt" and not vim.b.bigfile
 		end,

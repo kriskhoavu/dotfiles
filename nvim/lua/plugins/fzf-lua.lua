@@ -47,7 +47,7 @@ local function neotree_directory()
     if vim.b.neo_tree_source ~= "filesystem" then
         return nil
     end
-    local node = require("neo-tree-node").node()
+    local node = require("util.neo-tree-node").node()
     return node and node.type == "directory" and node.path or nil
 end
 
@@ -62,7 +62,7 @@ end
 
 -- From NeoTree, focus an editing window first so the pick opens there.
 local function focus_edit_window()
-    if vim.bo.filetype == "neo-tree" then require("edit-windows").focus() end
+    if vim.bo.filetype == "neo-tree" then require("util.edit-windows").focus() end
 end
 
 return {
@@ -130,7 +130,7 @@ return {
                     if not buf or not vim.api.nvim_buf_is_valid(buf) then
                         return
                     end
-                    require("floating-helpers").make_modal(buf, "the fzf picker")
+                    require("ui.floats").make_modal(buf, "the fzf picker")
                     -- Ctrl-j/k are fzf's list movement; Ctrl-h has no use here. All go to fzf.
                     for _, key in ipairs({ "<C-h>", "<C-j>", "<C-k>" }) do
                         vim.keymap.set("t", key, key, {

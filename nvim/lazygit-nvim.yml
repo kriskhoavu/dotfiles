@@ -1,6 +1,6 @@
 # Overlay config, layered on top of ~/.config/lazygit/config.yml and applied only
 # when lazygit is launched from inside nvim -- see toggle_lazygit in
-# lua/plugins/gits-stuff.lua. Running lazygit from a plain terminal is untouched.
+# lua/features/lazygit-float.lua. Running lazygit from a plain terminal is untouched.
 #
 # `e` hands the file to the nvim hosting lazygit and hides the float, instead of
 # starting a nested editor inside it. $LAZYGIT_NVIM_OPEN is exported by

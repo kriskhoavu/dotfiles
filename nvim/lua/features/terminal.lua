@@ -1,7 +1,7 @@
 local api = vim.api
 local fn = vim.fn
-local floats = require("floating-helpers")
-local term_env = require("term-env")
+local floats = require("ui.floats")
+local term_env = require("util.term-env")
 local state = { buf = -1, win = -1 }
 
 local function create_floating_window()
@@ -58,12 +58,12 @@ vim.keymap.set({ "n", "t" }, "<leader>9", toggle_term, { desc = "Toggle floating
 -- starts in the folder under the cursor.
 vim.keymap.set("n", "<leader>tt", function()
 	-- Read it before the window changes.
-	local dir = require("neo-tree-node").dir()
+	local dir = require("util.neo-tree-node").dir()
 
 	-- "enew" replaces the current window's buffer, so from Neo-tree it hands
 	-- the sidebar to the terminal. Pick an editing window up front, splitting
 	-- one off if there is none.
-	require("edit-windows").focus({ split = true })
+	require("util.edit-windows").focus({ split = true })
 
 	vim.cmd("enew")
 	if dir then

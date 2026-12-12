@@ -1,5 +1,5 @@
 -- Float chips shaped like the tmux window tabs (number block, name block,
--- rounded caps), shared by org-git.lua and vim-helpers.lua.
+-- rounded caps), shared by features/org-git.lua and features/shortcut-help.lua.
 --
 -- Colours follow the editor, not tmux: the tmux bar is dark in both themes, so
 -- reading it gave dark-on-dark (1.4:1) in a light editor.
@@ -47,7 +47,7 @@ local LIGHT = {
 	mauve = 0x4b1c41,
 }
 
-local PALETTE = require("theme-mode").is_light and LIGHT or DARK
+local PALETTE = require("ui.theme-mode").is_light and LIGHT or DARK
 
 -- Nerd Font half-circles as escapes: literal private-use codepoints get dropped
 -- by tools. Exported for the close chip.

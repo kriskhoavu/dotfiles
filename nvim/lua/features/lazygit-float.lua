@@ -24,7 +24,7 @@ function _G.LazygitOpenFile(path, line)
 			lg_state.win = -1
 		end
 
-		require("lazygit-cmd").edit(path, line)
+		require("features.lazygit-cmd").edit(path, line)
 	end)
 
 	-- --remote-expr prints whatever this returns; keep lazygit's pane clean.
@@ -38,7 +38,7 @@ local function toggle_lazygit()
 		return
 	end
 
-	local floats = require("floating-helpers")
+	local floats = require("ui.floats")
 	local buf, win = floats.open({
 		buf = lg_state.buf,
 		label = "lazygit",
@@ -62,7 +62,7 @@ local function toggle_lazygit()
 	lg_state.paint()
 
 	if vim.bo[buf].buftype ~= "terminal" then
-		require("lazygit-cmd").start({
+		require("features.lazygit-cmd").start({
 			-- Reads the state, not a captured handle: the float is recreated on
 			-- every toggle, so a captured one goes stale.
 			on_exit = function()

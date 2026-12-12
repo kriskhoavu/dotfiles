@@ -1,6 +1,6 @@
-require("lazygit-float")
--- Loaded now, not on \hd: its autocmds also tidy up after :Gitsigns diffthis.
-local gitsigns_diff = require("gitsigns-diff")
+-- init.lua loads features.gitsigns-diff at start: its autocmds also tidy up
+-- after :Gitsigns diffthis.
+local gitsigns_diff = require("features.gitsigns-diff")
 
 local function close_diffview()
     vim.cmd("DiffviewClose")
@@ -55,7 +55,7 @@ return {
             current_line_blame_formatter = "  <author>, <author_time:%R> - <summary>",
 
             on_attach = function(bufnr)
-                -- false skips the attach: see lua/bigfile.lua.
+                -- false skips the attach: see lua/core/bigfile.lua.
                 if vim.b[bufnr].bigfile then return false end
                 local gs = package.loaded.gitsigns
                 local function map(mode, l, r, desc)

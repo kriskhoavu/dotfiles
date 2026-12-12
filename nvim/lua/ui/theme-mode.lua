@@ -38,7 +38,7 @@ local dark = {
 	separator    = "#344055",
 	close_fg     = "#7f8ea3",
 
-	-- vim-window: the focused window is boxed in muted gold, the rest recede.
+	-- ui/window-chrome: the focused window is boxed in muted gold, the rest recede.
 	-- The focused one is see-through, so it shows WezTerm's ground as a shell does.
 	active_bg        = "NONE",
 	inactive_bg      = "#080a0f",

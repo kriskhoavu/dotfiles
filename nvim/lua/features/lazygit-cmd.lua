@@ -16,7 +16,7 @@ function M.build()
 	end
 	-- Theme half for the current appearance, as zsh/git-stuff.zsh does; lazygit
 	-- reads only config.yml by default, so floats would always be dark.
-	local theme = require("theme-mode").is_light and "theme-light.yml" or "theme-dark.yml"
+	local theme = require("ui.theme-mode").is_light and "theme-light.yml" or "theme-dark.yml"
 	local theme_config = vim.fs.joinpath(vim.env.XDG_CONFIG_HOME or vim.fn.expand("~/.config"), "lazygit", theme)
 	if vim.uv.fs_stat(theme_config) then
 		table.insert(configs, theme_config)
@@ -42,7 +42,7 @@ function M.start(opts)
 	vim.fn.jobstart(cmd, {
 		term = true,
 		cwd = opts.cwd,
-		env = vim.tbl_extend("error", require("term-env").job_env,
+		env = vim.tbl_extend("error", require("util.term-env").job_env,
 			{ LAZYGIT_NVIM_OPEN = shim, LAZYGIT_NVIM_FN = opts.handler }),
 		on_exit = opts.on_exit,
 	})

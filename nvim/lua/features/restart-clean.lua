@@ -5,7 +5,7 @@
 -- this name already exists". It is named mid-script, so post-cleanup cannot
 -- catch it: tidy on the way out, rebuild on the way in.
 
-local term_env = require("term-env")
+local term_env = require("util.term-env")
 
 local api = vim.api
 
@@ -47,7 +47,7 @@ end
 vim.cmd([[
   cnoreabbrev <expr> restart
     \ (getcmdtype() ==# ':' && getcmdline() ==# 'restart')
-    \ ? 'lua require("restart-clean").restart()'
+    \ ? 'lua require("features.restart-clean").restart()'
     \ : 'restart'
 ]])
 

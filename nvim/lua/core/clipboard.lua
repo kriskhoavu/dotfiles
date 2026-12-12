@@ -36,7 +36,7 @@ vim.api.nvim_create_user_command("PasteFile", function()
 
   -- The folder under the cursor in this Neo-tree window, else the file tree's
   -- selection, else the cwd.
-  local nt = require("neo-tree-node")
+  local nt = require("util.neo-tree-node")
   local dest_dir = nt.dir() or nt.dir("filesystem") or vim.fn.getcwd()
 
   -- A list, not a shell string: a quote in either path broke the command.
@@ -50,4 +50,4 @@ vim.api.nvim_create_user_command("PasteFile", function()
   vim.notify("Pasted: " .. filename .. " → " .. dest_dir)
   require("neo-tree.sources.manager").refresh("filesystem")
 end, {})
-vim.keymap.set("n", "<leader>p", ":PasteFile<CR>")
+vim.keymap.set("n", "<leader>p", ":PasteFile<CR>", { desc = "Paste a file copied in Finder" })

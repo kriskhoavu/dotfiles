@@ -15,8 +15,8 @@ end
 
 -- <leader>?: SHORTCUTS.md in a tabbed float, one tab per "##" section (derived,
 -- so a new section is a new tab), with the org git float's chips.
-local chips = require("tmux-chips")
-local floats = require("floating-helpers")
+local chips = require("ui.tmux-chips")
+local floats = require("ui.floats")
 
 local SHORT_LABEL = {
 	["macOS Window Pairing"] = "macOS",
@@ -200,14 +200,3 @@ vim.api.nvim_create_user_command("ShortcutHelp", function()
 end, { desc = "Open shortcut help center" })
 
 vim.keymap.set("n", "<leader>?", "<cmd>ShortcutHelp<cr>", { desc = "Open shortcut help center" })
-
-vim.keymap.set("n", "<leader>ce", function()
-	local diagnostics = vim.diagnostic.get(0, { lnum = vim.fn.line(".") - 1 })
-	if #diagnostics > 0 then
-		local message = diagnostics[1].message
-		vim.fn.setreg("+", message)
-		print("Copied diagnostic: " .. message)
-	else
-		print("No diagnostic at cursor")
-	end
-end, { noremap = true, silent = true, desc = "Copy diagnostic to clipboard" })

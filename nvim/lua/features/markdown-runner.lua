@@ -1,8 +1,8 @@
 -- Execute fenced code blocks (```sh / ```bash / ```shell) under the cursor.
 -- Keybindings: <leader>mr (run), <leader>ml (list background tasks)
 
-local floats = require("floating-helpers")
-local term_env = require("term-env")
+local floats = require("ui.floats")
+local term_env = require("util.term-env")
 local RUNNABLE = { sh = true, bash = true, shell = true }
 
 -- Tracks background tasks: { buf, job_id, label }

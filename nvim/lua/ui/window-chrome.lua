@@ -212,8 +212,8 @@ end
 
 local function set_window_border_highlights()
     -- A muted surface for the focused window, one step off the editor ground.
-    -- Per appearance: see lua/theme-mode.lua.
-    local c = require("theme-mode").colors
+    -- Per appearance: see lua/ui/theme-mode.lua.
+    local c = require("ui.theme-mode").colors
     local active_background = c.active_bg
     local inactive_background = c.inactive_bg
 
@@ -260,7 +260,7 @@ local function set_window_border_highlights()
     })
     -- Set, not copied from StatusLineNC: the copy picked up the active bar's white.
     api.nvim_set_hl(0, "InactiveWindowStatusLine", {
-        fg = require("theme-mode").is_light and c.ink or c.active_linenr,
+        fg = require("ui.theme-mode").is_light and c.ink or c.active_linenr,
         bg = inactive_background,
     })
     copy_highlight_with_background("ActiveWindowBorder", "ActiveWindowWinBar", active_background)

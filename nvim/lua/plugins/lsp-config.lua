@@ -85,20 +85,20 @@ return {
 			end
 
 			-- LSP Keymaps
-			vim.keymap.set("n", "K", vim.lsp.buf.hover, {})
-			vim.keymap.set("n", "gi", lsp_list("lsp_implementations", vim.lsp.buf.implementation), {})
-			vim.keymap.set("n", "gd", vim.lsp.buf.definition, {})
-			vim.keymap.set("n", "gD", vim.lsp.buf.declaration, {})
-			vim.keymap.set("n", "gr", lsp_list("lsp_references", vim.lsp.buf.references), {})
-			vim.keymap.set("n", "<leader>rn", vim.lsp.buf.rename, {})
-			vim.keymap.set({ "n", "v" }, "<leader>ca", vim.lsp.buf.code_action, {})
-			vim.keymap.set("n", "gs", vim.lsp.buf.signature_help, {})
+			vim.keymap.set("n", "K", vim.lsp.buf.hover, { desc = "Hover documentation" })
+			vim.keymap.set("n", "gi", lsp_list("lsp_implementations", vim.lsp.buf.implementation), { desc = "Go to implementation" })
+			vim.keymap.set("n", "gd", vim.lsp.buf.definition, { desc = "Go to definition" })
+			vim.keymap.set("n", "gD", vim.lsp.buf.declaration, { desc = "Go to declaration" })
+			vim.keymap.set("n", "gr", lsp_list("lsp_references", vim.lsp.buf.references), { desc = "Find references" })
+			vim.keymap.set("n", "<leader>rn", vim.lsp.buf.rename, { desc = "Rename symbol" })
+			vim.keymap.set({ "n", "v" }, "<leader>ca", vim.lsp.buf.code_action, { desc = "Code action" })
+			vim.keymap.set("n", "gs", vim.lsp.buf.signature_help, { desc = "Signature help" })
 	
 			-- Diagnostic Keymaps
-			vim.keymap.set("n", "[d", function() vim.diagnostic.jump({ count = -1 }) end, {})
-			vim.keymap.set("n", "]d", function() vim.diagnostic.jump({ count = 1 }) end, {})
-			vim.keymap.set("n", "<leader>e", vim.diagnostic.open_float, {})
-			vim.keymap.set("n", "<leader>q", vim.diagnostic.setloclist, {})
+			vim.keymap.set("n", "[d", function() vim.diagnostic.jump({ count = -1 }) end, { desc = "Previous diagnostic" })
+			vim.keymap.set("n", "]d", function() vim.diagnostic.jump({ count = 1 }) end, { desc = "Next diagnostic" })
+			vim.keymap.set("n", "<leader>e", vim.diagnostic.open_float, { desc = "Show diagnostic" })
+			vim.keymap.set("n", "<leader>q", vim.diagnostic.setloclist, { desc = "Diagnostics to location list" })
 
 			vim.keymap.set("n", "<leader>fm", function()
 				local filetype = vim.bo.filetype
@@ -112,7 +112,7 @@ return {
 				}
 				local symbols = symbols_map[filetype] or "Function"
 				require("fzf-lua").lsp_document_symbols({ symbols = symbols })
-			end, {})
+			end, { desc = "Find functions/classes in file" })
 
 			-- Diagnostic UI config
 			vim.diagnostic.config({

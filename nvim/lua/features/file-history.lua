@@ -79,7 +79,7 @@ end
 
 -- Move out of Neo-tree / floats to an editing window first, as fzf-lua does.
 local function jump(entry)
-    require("edit-windows").focus({ files_only = true })
+    require("util.edit-windows").focus({ files_only = true })
 
     vim.cmd("edit " .. fn.fnameescape(entry.path))
 

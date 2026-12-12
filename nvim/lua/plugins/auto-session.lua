@@ -6,7 +6,7 @@ return {
     suppressed_dirs = { "~/", "~/Downloads", "/tmp" },
     -- Auto save/restore sessions per cwd
     auto_save = true,
-    -- ":restart" means "start over" (lua/restart-clean.lua), so restoring here
+    -- ":restart" means "start over" (lua/features/restart-clean.lua), so restoring here
     -- would pull back the buffers about to be cleared, and re-reading files the
     -- outgoing process still has swapfiles for warns W325 on the way.
     auto_restore = vim.v.startreason ~= "restart",

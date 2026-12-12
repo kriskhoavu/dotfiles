@@ -4,7 +4,7 @@ local M = {}
 
 -- Close-button chrome. Not "FloatTitle", which is builtin for border titles.
 local function set_highlights()
-	local c = require("tmux-chips").colors()
+	local c = require("ui.tmux-chips").colors()
 	vim.api.nvim_set_hl(0, "FloatChrome", { fg = c.overlay_1, bg = c.bg })
 	vim.api.nvim_set_hl(0, "FloatChromeClose", { fg = c.crust, bg = c.red, bold = true })
 	vim.api.nvim_set_hl(0, "FloatChromeCloseCap", { fg = c.red, bg = c.bg })
@@ -27,7 +27,7 @@ end
 -- buffer. Ctrl-hjkl still crosses tmux panes. `nav` repurposes Alt-h / Alt-l
 -- for tab steps; Alt digits stay dead (tmux eats them first).
 function M.make_modal(buf, label, nav)
-	local tmux_nav = require("tmux-nav")
+	local tmux_nav = require("features.tmux-nav")
 	for _, key in ipairs({ "h", "j", "k", "l" }) do
 		vim.keymap.set({ "n", "t" }, "<C-" .. key .. ">", function()
 			tmux_nav.to_tmux(key)
@@ -122,7 +122,7 @@ function M.close_segment(win, buf, opts)
 	end
 
 	-- Nerd Font glyph, not X: it fills the cell.
-	local chips = require("tmux-chips")
+	local chips = require("ui.tmux-chips")
 	return "%"
 		.. id
 		.. "@v:lua.FloatsCloseClick@"
@@ -154,7 +154,7 @@ function M.close_button(win, buf, opts)
 	end
 	paint()
 
-	-- vim-options.lua blanks 'winbar' for terminals; repaint after it.
+	-- core/terminal-mode.lua blanks 'winbar' for terminals; repaint after it.
 	vim.api.nvim_create_autocmd({ "TermOpen", "BufEnter", "WinEnter" }, {
 		buffer = buf,
 		callback = paint,
@@ -175,7 +175,7 @@ local function dress_window(win, opts)
 	-- Chip-palette ground by default so all floats match; false keeps the editor's.
 	local winhl = opts.winhighlight
 	if winhl == nil then
-		winhl = require("tmux-chips").WINHIGHLIGHT
+		winhl = require("ui.tmux-chips").WINHIGHLIGHT
 	end
 	if winhl then
 		vim.wo[win].winhighlight = winhl
@@ -246,21 +246,5 @@ function M.attach(win, buf, opts)
 		M.make_modal(buf, opts.label, opts.nav)
 	end
 end
-
--- :help in a non-modal float, not a split.
-vim.api.nvim_create_autocmd("FileType", {
-	pattern = "help",
-	callback = function()
-		local buf = vim.api.nvim_get_current_buf()
-		vim.cmd("wincmd c")
-		M.open({
-			buf = buf,
-			width = 0.4,
-			height = 0.8,
-			style = "",
-			modal = false,
-		})
-	end,
-})
 
 return M

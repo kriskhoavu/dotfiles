@@ -7,7 +7,7 @@ return {
     config = function()
       -- Dark-red surface, bold white label. Dark in both appearances, like
       -- WezTerm's active tab, so only the unselected surfaces follow the theme.
-      local mode = require("theme-mode")
+      local mode = require("ui.theme-mode")
       local c = mode.colors
       local selected_background = mode.selected_bg
 
@@ -108,7 +108,7 @@ return {
             {
               filetype = "neo-tree",
               text = "File Explorer",
-              highlight = "NeoTreeHeader", -- follows the tree's focus (vim-window.lua)
+              highlight = "NeoTreeHeader", -- follows the tree's focus (ui/window-chrome.lua)
               separator = true,
             },
           },
@@ -145,7 +145,7 @@ return {
         -- In a diff, end the diff and keep the file: gitsigns' revision pane
         -- closes (its buffer wipes itself), any other diff just turns off.
         if vim.wo.diff then
-          local gitsigns_diff = require("gitsigns-diff")
+          local gitsigns_diff = require("features.gitsigns-diff")
           if gitsigns_diff.is_open() then
             gitsigns_diff.close()
           else
@@ -155,7 +155,7 @@ return {
         end
 
         -- Count real editing windows (exclude NeoTree, floating, nofile)
-        local editing_wins = require("edit-windows").list()
+        local editing_wins = require("util.edit-windows").list()
 
         if #editing_wins > 1 then
           -- Multiple splits open: close this window, delete buffer if no longer visible

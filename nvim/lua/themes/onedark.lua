@@ -4,8 +4,8 @@ return {
     lazy = false,
     config = function()
         -- One Dark and One Light are the same theme; which one depends on the
-        -- appearance in ~/.config/kris-theme. See lua/theme-mode.lua.
-        local mode = require("theme-mode")
+        -- appearance in ~/.config/kris-theme. See lua/ui/theme-mode.lua.
+        local mode = require("ui.theme-mode")
         local c = mode.colors
 
         -- Light mode draws keywords, types and parameters bold: on the pale
@@ -38,7 +38,7 @@ return {
             Visual = { bg = "#d3a184" },
             PmenuSel = { fg = c.ink, bg = "#d3a184", bold = true },
             -- fzf-lua on the floats' ground and black border, like \9 and \3
-            -- (lua/tmux-chips.lua); it linked to Normal, the editor's darker one.
+            -- (lua/ui/tmux-chips.lua); it linked to Normal, the editor's darker one.
             FzfLuaNormal = { fg = c.ink, bg = "#eee7df" },
             FzfLuaBorder = { fg = "#111110", bg = "#eee7df" },
             FzfLuaCursorLine = { fg = c.ink, bg = "#d3a184" },
