@@ -3,7 +3,7 @@ return {
         "akinsho/bufferline.nvim",
         version = "*",
         event = "VeryLazy",
-        dependencies = { "nvim-tree/nvim-web-devicons" },
+        dependencies = { "nvim-tree/nvim-web-devicons", "nvim-mini/mini.bufremove" },
         config = function()
             -- Dark-red surface, bold white label. Dark in both appearances, like
             -- WezTerm's active tab, so only the unselected surfaces follow the theme.
@@ -13,43 +13,14 @@ return {
 
             -- :bdelete on a visible buffer closes its window too, which with
             -- Neo-tree and one editing window leaves the tree alone on screen.
-            -- Point every window at a replacement first, then delete.
+            -- mini.bufremove points each window at another buffer first.
+            -- Terminals are always "modified", so they are forced.
             local function close_buffer_keep_layout(bufnr)
                 bufnr = bufnr or vim.api.nvim_get_current_buf()
                 if not vim.api.nvim_buf_is_valid(bufnr) then
                     return
                 end
-
-                local function replacement()
-                    local alt = vim.fn.bufnr("#")
-                    if alt ~= -1 and alt ~= bufnr and vim.api.nvim_buf_is_valid(alt) and vim.bo[alt].buflisted then
-                        return alt
-                    end
-                    for _, info in ipairs(vim.fn.getbufinfo({ buflisted = 1 })) do
-                        if info.bufnr ~= bufnr then
-                            return info.bufnr
-                        end
-                    end
-                    -- Nothing else listed: an empty buffer keeps the window alive.
-                    return vim.api.nvim_create_buf(true, false)
-                end
-
-                local shown_in = vim.fn.win_findbuf(bufnr)
-                if #shown_in > 0 then
-                    local keep = replacement()
-                    for _, win in ipairs(shown_in) do
-                        if vim.api.nvim_win_is_valid(win) then
-                            vim.api.nvim_win_set_buf(win, keep)
-                        end
-                    end
-                end
-
-                -- Terminals are always "modified", so they need the bang.
-                if vim.bo[bufnr].buftype == "terminal" then
-                    pcall(vim.cmd, "bdelete! " .. bufnr)
-                else
-                    pcall(vim.cmd, "bdelete " .. bufnr)
-                end
+                require("mini.bufremove").delete(bufnr, vim.bo[bufnr].buftype == "terminal")
             end
 
             require("bufferline").setup({
