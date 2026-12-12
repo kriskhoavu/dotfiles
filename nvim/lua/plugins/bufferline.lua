@@ -142,17 +142,15 @@ return {
         local current = vim.fn.bufnr('%')
         local buftype = vim.api.nvim_get_option_value("buftype", { buf = current })
 
-        -- If in gitsigns diff mode, close the gitsigns window only (keep the file)
+        -- In a diff, end the diff and keep the file: gitsigns' revision pane
+        -- closes (its buffer wipes itself), any other diff just turns off.
         if vim.wo.diff then
-          for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-            local wbuf = vim.api.nvim_win_get_buf(w)
-            if vim.fn.bufname(wbuf):match("^gitsigns://") then
-              vim.api.nvim_win_close(w, true)
-              pcall(vim.cmd, "bdelete! " .. wbuf)
-              break
-            end
+          local gitsigns_diff = require("gitsigns-diff")
+          if gitsigns_diff.is_open() then
+            gitsigns_diff.close()
+          else
+            vim.cmd("diffoff")
           end
-          vim.cmd("diffoff")
           return
         end
 

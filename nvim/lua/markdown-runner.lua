@@ -184,7 +184,8 @@ local function run_code_block()
 		end,
 	})
 
-	local job_id = vim.fn.termopen("bash " .. tmpfile, {
+	local job_id = vim.fn.jobstart({ "bash", tmpfile }, {
+		term = true,
 		cwd = cwd,
 		env = term_env.job_env,
 		on_exit = function(_, exit_code)

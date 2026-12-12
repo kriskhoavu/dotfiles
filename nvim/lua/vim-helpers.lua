@@ -211,37 +211,3 @@ vim.keymap.set("n", "<leader>ce", function()
 		print("No diagnostic at cursor")
 	end
 end, { noremap = true, silent = true, desc = "Copy diagnostic to clipboard" })
-
-
--- Directory tree in a float
-vim.api.nvim_create_user_command("ShowTree", function()
-	local buf, win = floats.open({
-		width = 0.6,
-		label = "the tree view",
-		close = true,
-	})
-
-	-- Modal, so it needs a way out besides :q.
-	for _, key in ipairs({ "q", "<Esc>" }) do
-		vim.keymap.set("n", key, function()
-			if vim.api.nvim_win_is_valid(win) then
-				vim.api.nvim_win_close(win, true)
-			end
-		end, { buffer = buf, silent = true, desc = "Close the tree view" })
-	end
-
-	vim.fn.jobstart("tree -L 4", {
-		stdout_buffered = true,
-		on_stdout = function(_, data)
-			if data then
-				for _, line in ipairs(data) do
-					vim.api.nvim_buf_set_lines(buf, -1, -1, true, { line })
-				end
-			end
-		end,
-	})
-end, {})
-
-vim.keymap.set("n", "<leader>vt", ":ShowTree<CR>", { desc = "Show directory tree in floating window" })
-
-

@@ -29,7 +29,7 @@ The tabs are read from this file's `##` headings every time the float opens, so 
 
 ### Floating Windows
 
-Every float in this config is built by one function (`nvim/lua/floating-helpers.lua`), so they look and behave alike no matter which one you opened. Seven of them exist:
+Every float in this config is built by one function (`nvim/lua/floating-helpers.lua`), so they look and behave alike no matter which one you opened. Five of them exist:
 
 | Float          | Opens with        | Tabs | Pressing it again |
 |----------------|-------------------|------|--------------------|
@@ -37,7 +37,6 @@ Every float in this config is built by one function (`nvim/lua/floating-helpers.
 | org git        | `\4`              | ✔    | hides; every repo's lazygit keeps running |
 | terminal       | `\9`              | —    | hides; the shell keeps its history and cwd |
 | shortcut help  | `\?`              | ✔    | closes; sections are re-read on the next open |
-| tree view      | `:ShowTree`       | —    | closes |
 | markdown runner| `\mr`, `\ml`      | —    | closes; warns if the job is still running |
 
 **What they all share**
@@ -128,7 +127,6 @@ They are also centred at a ratio of the editor rather than a fixed size, share t
 | `\wr`          | Normal   | Toggle resize mode.                         | Then use `h/j/k/l`; press `Esc` or `\wr` to stop.                                                                        |
 | `\sd`          | Normal   | Split or move editor to the right.          | Splits inside Neovim. Also triggered by WezTerm `Ctrl+Cmd+Shift+D`.                                                      |
 | `\sa`          | Normal   | Close split, bring its file back left.      | The reverse of `\sd`. The left split keeps showing its file; the closed one stays in the tab bar (`Alt-h/l`).             |
-| `\vt`          | Normal   | Show directory tree in a floating window.   | Runs `tree -L 4`.                                                                                                        |
 
 ### Git In Neovim
 

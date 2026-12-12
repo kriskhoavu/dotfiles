@@ -31,10 +31,6 @@ function _G.LazygitOpenFile(path, line)
 	return ""
 end
 
--- Shared with the org-wide float in org-git.lua, so the config merge and the
--- shim path cannot drift between the two.
-local lazygit_command = require("lazygit-cmd").build
-
 local function toggle_lazygit()
 	if vim.api.nvim_win_is_valid(lg_state.win) then
 		vim.api.nvim_win_hide(lg_state.win)
@@ -66,19 +62,13 @@ local function toggle_lazygit()
 	lg_state.paint()
 
 	if vim.bo[buf].buftype ~= "terminal" then
-		local cmd, shim = lazygit_command()
-		-- An argv list, not a shell string: the `-ucf` paths contain spaces.
-		-- The shim travels in the environment, so the YAML never names it.
-		vim.fn.termopen(cmd, {
-			env = vim.tbl_extend("error", require("term-env").job_env, { LAZYGIT_NVIM_OPEN = shim }),
+		require("lazygit-cmd").start({
 			-- Reads the state, not a captured handle: the float is recreated on
 			-- every toggle, so a captured one goes stale.
 			on_exit = function()
 				vim.schedule(reset_lazygit)
 			end,
 		})
-		vim.bo[buf].buflisted = false
-		require("lazygit-cmd").attach(buf)
 	end
 
 	vim.cmd.startinsert()

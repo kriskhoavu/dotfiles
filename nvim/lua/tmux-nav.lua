@@ -5,14 +5,24 @@
 -- a shell on every move to tmux, and blocked until it returned. This calls
 -- tmux directly and does not wait.
 
+local M = {}
+
 local PANE = vim.env.TMUX_PANE
 local TMUX_FLAG = { h = "L", j = "D", k = "U", l = "R" }
+
+-- Straight to the tmux pane in that direction, past any nvim split. Floats use
+-- this: they keep focus inside, so Ctrl-hjkl only crosses tmux panes there.
+function M.to_tmux(dir)
+    if PANE then
+        vim.system({ "tmux", "select-pane", "-t", PANE, "-" .. TMUX_FLAG[dir] })
+    end
+end
 
 local function move(dir)
     local before = vim.api.nvim_get_current_win()
     pcall(vim.cmd.wincmd, dir) -- E11 in the command-line window
-    if PANE and vim.api.nvim_get_current_win() == before then
-        vim.system({ "tmux", "select-pane", "-t", PANE, "-" .. TMUX_FLAG[dir] })
+    if vim.api.nvim_get_current_win() == before then
+        M.to_tmux(dir)
     end
 end
 
@@ -46,3 +56,5 @@ end
 vim.keymap.set("n", "<C-\\>", function()
     if PANE then vim.system({ "tmux", "select-pane", "-t", PANE, "-l" }) end
 end, { silent = true, desc = "Last tmux pane" })
+
+return M

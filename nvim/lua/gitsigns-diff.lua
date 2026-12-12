@@ -136,4 +136,8 @@ vim.api.nvim_create_autocmd("WinClosed", {
     end,
 })
 
-return { toggle = toggle_gitsigns_diff }
+return {
+    toggle = toggle_gitsigns_diff,
+    close = close_gitsigns_diff_view,
+    is_open = function() return #revision_windows(0) > 0 end,
+}

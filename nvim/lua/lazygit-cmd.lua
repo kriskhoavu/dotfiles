@@ -1,5 +1,5 @@
--- The lazygit argv shared by gits-stuff.lua's float and org-git.lua's tabs, so
--- both agree on the config merge and the editor shim.
+-- How lazygit starts inside nvim, shared by lazygit-float.lua (\3) and
+-- org-git.lua (\4), so both agree on the config merge and the editor shim.
 local M = {}
 
 -- Returns the argv and the shim lazygit's `e` runs. Paths come from stdpath:
@@ -26,6 +26,30 @@ function M.build()
 
 	return { "lazygit", "--use-config-file", table.concat(configs, ",") },
 		vim.fs.joinpath(config_dir, "scripts", "lazygit-open.sh")
+end
+
+-- Starts lazygit in the current buffer, which becomes its terminal. Returns the
+-- buffer.
+--   cwd       the repo (default: nvim's cwd)
+--   handler   global Lua function the `e` shim calls (default: LazygitOpenFile)
+--   on_exit   called when lazygit quits
+--   on_enter  called each time the terminal is entered, see M.attach
+function M.start(opts)
+	opts = opts or {}
+	local cmd, shim = M.build()
+	-- An argv list, not a shell string: the `-ucf` paths contain spaces. The
+	-- shim and handler travel in the environment, so the YAML never names them.
+	vim.fn.jobstart(cmd, {
+		term = true,
+		cwd = opts.cwd,
+		env = vim.tbl_extend("error", require("term-env").job_env,
+			{ LAZYGIT_NVIM_OPEN = shim, LAZYGIT_NVIM_FN = opts.handler }),
+		on_exit = opts.on_exit,
+	})
+	local buf = vim.api.nvim_get_current_buf()
+	vim.bo[buf].buflisted = false
+	M.attach(buf, opts.on_enter)
+	return buf
 end
 
 -- Opens lazygit's `e` target: the RPC handlers' shared tail.

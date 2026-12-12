@@ -42,34 +42,13 @@ local function sorted_files(rg_opts)
     return { cmd = ("rg %s | %s"):format(rg_opts, SORT_FILES) }
 end
 
+-- A directory under the cursor in Neo-tree's file tree; files do not count.
 local function neotree_directory()
-    if vim.bo.filetype ~= "neo-tree" then
+    if vim.b.neo_tree_source ~= "filesystem" then
         return nil
     end
-
-    local ok_source, source = pcall(vim.api.nvim_buf_get_var, 0, "neo_tree_source")
-    if not ok_source or source ~= "filesystem" then
-        return nil
-    end
-
-    local ok_manager, manager = pcall(require, "neo-tree.sources.manager")
-    if not ok_manager then
-        return nil
-    end
-
-    local winid = nil
-    local ok_position, position = pcall(vim.api.nvim_buf_get_var, 0, "neo_tree_position")
-    if ok_position and position == "current" then
-        winid = vim.api.nvim_get_current_win()
-    end
-
-    local state = manager.get_state(source, nil, winid)
-    local node = state and state.tree and state.tree:get_node() or nil
-    if not node or node.type ~= "directory" then
-        return nil
-    end
-
-    return node.path
+    local node = require("neo-tree-node").node()
+    return node and node.type == "directory" and node.path or nil
 end
 
 local function with_neotree_directory(opts)
@@ -83,10 +62,7 @@ end
 
 -- From NeoTree, focus an editing window first so the pick opens there.
 local function focus_edit_window()
-    if vim.bo.filetype ~= "neo-tree" then return end
-
-    local w = require("edit-windows").list()[1]
-    if w then vim.api.nvim_set_current_win(w) end
+    if vim.bo.filetype == "neo-tree" then require("edit-windows").focus() end
 end
 
 return {

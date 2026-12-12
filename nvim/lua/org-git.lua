@@ -6,7 +6,6 @@
 -- one level down, so worktrees and submodules count.
 
 local lazygit = require("lazygit-cmd")
-local term_env = require("term-env")
 local chips = require("tmux-chips")
 local floats = require("floating-helpers")
 
@@ -465,13 +464,12 @@ local function repo_buf(repo)
 	state.bufs[repo.path] = buf
 	floats.attach(state.win, buf, { label = "the org git float", nav = nav })
 
-	local cmd, shim = lazygit.build()
-	-- argv list: the -ucf paths contain spaces. Shim and handler go via env.
-	vim.fn.jobstart(cmd, {
-		term = true,
+	-- on_enter is registered after vim-options.lua's autocmd, so the winbar it
+	-- clears comes back in the same tick.
+	lazygit.start({
 		cwd = repo.path,
-		env = vim.tbl_extend("error", term_env.job_env,
-			{ LAZYGIT_NVIM_OPEN = shim, LAZYGIT_NVIM_FN = "OrgGitOpenFile" }),
+		handler = "OrgGitOpenFile",
+		on_enter = settle_terminal_view,
 		on_exit = function()
 			-- Wipe the dead terminal, else the next visit reuses it and shows
 			-- "[Process exited 0]" instead of starting lazygit.
@@ -488,10 +486,6 @@ local function repo_buf(repo)
 			end)
 		end,
 	})
-	vim.bo[buf].buflisted = false
-	-- Registered after vim-options.lua's autocmd, so the winbar it clears comes
-	-- back in the same tick.
-	lazygit.attach(buf, settle_terminal_view)
 
 	return buf
 end
@@ -576,6 +570,7 @@ function M.toggle(root)
 		return
 	end
 
+	local _
 	_, state.win = floats.open({
 		buf = overview_buf(),
 		label = "the org git float",

@@ -78,22 +78,8 @@ local function reachable(entry)
 end
 
 -- Move out of Neo-tree / floats to an editing window first, as fzf-lua does.
-local function focus_edit_window()
-    local buf = api.nvim_get_current_buf()
-    if vim.bo[buf].buftype == "" and vim.bo[buf].filetype ~= "neo-tree" then
-        return
-    end
-
-    for _, win in ipairs(require("edit-windows").list()) do
-        if vim.bo[api.nvim_win_get_buf(win)].buftype == "" then
-            api.nvim_set_current_win(win)
-            return
-        end
-    end
-end
-
 local function jump(entry)
-    focus_edit_window()
+    require("edit-windows").focus({ files_only = true })
 
     vim.cmd("edit " .. fn.fnameescape(entry.path))
 

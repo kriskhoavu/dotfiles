@@ -239,17 +239,10 @@ return {
           if not neotree_win_id or win ~= neotree_win_id then return end
 
           -- A regular file landed in the NeoTree window — find a proper editing window
-          local target = nil
-          for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-            if w ~= neotree_win_id then
-              local wbuf = vim.api.nvim_win_get_buf(w)
-              local cfg  = vim.api.nvim_win_get_config(w)
-              if vim.bo[wbuf].filetype ~= "neo-tree" and cfg.relative == "" then
-                target = w
-                break
-              end
-            end
-          end
+          -- The tree window shows the file now, so it counts as an editing one.
+          local target = vim.tbl_filter(function(w)
+            return w ~= neotree_win_id
+          end, require("edit-windows").list())[1]
 
           if target then
             vim.api.nvim_win_set_buf(target, buf)

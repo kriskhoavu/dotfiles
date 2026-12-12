@@ -54,54 +54,16 @@ api.nvim_create_user_command("FloatingTerminal", toggle_term, {})
 -- <leader>9: Toggle Terminal (floating)
 vim.keymap.set({ "n", "t" }, "<leader>9", toggle_term, { desc = "Toggle floating terminal" })
 
--- A window a terminal may take over.
-local is_editing_window = require("edit-windows").is_editing
-
--- The folder under the cursor in Neo-tree: a directory itself, or a file's
--- parent. nil outside Neo-tree or on a line with no path.
-local function neo_tree_dir()
-	if vim.bo.filetype ~= "neo-tree" then
-		return nil
-	end
-	local ok, manager = pcall(require, "neo-tree.sources.manager")
-	local state = ok and manager.get_state_for_window()
-	local node = state and state.tree and state.tree:get_node()
-	local path = node and node.path
-	if not path then
-		return nil
-	end
-	if node.type ~= "directory" then
-		path = fn.fnamemodify(path, ":h")
-	end
-	return fn.isdirectory(path) == 1 and path or nil
-end
-
 -- <leader>tt: Open a real terminal as a bufferline tab. From Neo-tree it
 -- starts in the folder under the cursor.
 vim.keymap.set("n", "<leader>tt", function()
 	-- Read it before the window changes.
-	local dir = neo_tree_dir()
+	local dir = require("neo-tree-node").dir()
 
 	-- "enew" replaces the current window's buffer, so from Neo-tree it hands
 	-- the sidebar to the terminal. Pick an editing window up front, splitting
 	-- one off if there is none.
-	local target = nil
-	if is_editing_window(api.nvim_get_current_win()) then
-		target = api.nvim_get_current_win()
-	else
-		for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
-			if is_editing_window(win) then
-				target = win
-				break
-			end
-		end
-	end
-
-	if target then
-		api.nvim_set_current_win(target)
-	else
-		vim.cmd("rightbelow vsplit")
-	end
+	require("edit-windows").focus({ split = true })
 
 	vim.cmd("enew")
 	if dir then

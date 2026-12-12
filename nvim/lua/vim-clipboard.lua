@@ -34,18 +34,10 @@ vim.api.nvim_create_user_command("PasteFile", function()
     return
   end
 
-  -- Resolve target directory from neo-tree focused node, fallback to cwd
-  local dest_dir = vim.fn.getcwd()
-  local ok, manager = pcall(require, "neo-tree.sources.manager")
-  if ok then
-    local state = manager.get_state("filesystem")
-    if state and state.tree then
-      local node = state.tree:get_node()
-      if node then
-        dest_dir = node.type == "directory" and node.path or vim.fn.fnamemodify(node.path, ":h")
-      end
-    end
-  end
+  -- The folder under the cursor in this Neo-tree window, else the file tree's
+  -- selection, else the cwd.
+  local nt = require("neo-tree-node")
+  local dest_dir = nt.dir() or nt.dir("filesystem") or vim.fn.getcwd()
 
   -- A list, not a shell string: a quote in either path broke the command.
   vim.fn.system({ "cp", "-R", path, dest_dir .. "/" })

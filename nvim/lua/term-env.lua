@@ -7,7 +7,7 @@
 -- still reaches the server over the default socket.
 local M = {}
 
--- For jobstart/termopen, which take an env table. Empty reads as "not in tmux"
+-- For jobstart, which takes an env table. Empty reads as "not in tmux"
 -- everywhere; jobstart cannot remove a variable outright.
 M.job_env = { TMUX = "", TMUX_PANE = "" }
 

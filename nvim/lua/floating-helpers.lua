@@ -27,15 +27,14 @@ end
 -- buffer. Ctrl-hjkl still crosses tmux panes. `nav` repurposes Alt-h / Alt-l
 -- for tab steps; Alt digits stay dead (tmux eats them first).
 function M.make_modal(buf, label, nav)
-	for key, dir in pairs({ h = "L", j = "D", k = "U", l = "R" }) do
+	local tmux_nav = require("tmux-nav")
+	for _, key in ipairs({ "h", "j", "k", "l" }) do
 		vim.keymap.set({ "n", "t" }, "<C-" .. key .. ">", function()
-			if vim.env.TMUX then
-				vim.system({ "tmux", "select-pane", "-" .. dir })
-			end
+			tmux_nav.to_tmux(key)
 		end, {
 			buffer = buf,
 			silent = true,
-			desc = "Tmux pane " .. dir .. " (skip nvim windows)",
+			desc = "Tmux pane " .. key .. " (skip nvim windows)",
 		})
 	end
 

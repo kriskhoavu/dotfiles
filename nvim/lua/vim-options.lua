@@ -122,27 +122,22 @@ end, { desc = "Send Esc to terminal app" })
 
 -- Hide statusline for terminal buffers; split windows keep the winbar, which
 -- vim-window.lua draws as the top border.
+local function style_terminal_window(win)
+  if vim.bo[vim.api.nvim_win_get_buf(win)].buftype ~= "terminal" then return end
+  vim.wo[win].statusline = " "
+  if vim.api.nvim_win_get_config(win).relative ~= "" then
+    vim.wo[win].winbar = ""
+  end
+end
 vim.api.nvim_create_autocmd({ "TermOpen", "BufEnter", "WinEnter" }, {
-  callback = function()
-    if vim.bo.buftype == "terminal" then
-      vim.wo.statusline = " "
-      if vim.api.nvim_win_get_config(0).relative ~= "" then
-        vim.wo.winbar = ""
-      end
-    end
-  end,
+  callback = function() style_terminal_window(0) end,
 })
+-- Terminals a session restored before these autocmds existed.
 vim.api.nvim_create_autocmd("VimEnter", {
   callback = function()
     vim.defer_fn(function()
       for _, win in ipairs(vim.api.nvim_list_wins()) do
-        local buf = vim.api.nvim_win_get_buf(win)
-        if vim.bo[buf].buftype == "terminal" then
-          vim.wo[win].statusline = " "
-          if vim.api.nvim_win_get_config(win).relative ~= "" then
-            vim.wo[win].winbar = ""
-          end
-        end
+        style_terminal_window(win)
       end
     end, 10)
   end,
@@ -150,12 +145,7 @@ vim.api.nvim_create_autocmd("VimEnter", {
 
 local function current_path_from_buffer_or_neotree()
     if vim.bo.filetype == "neo-tree" then
-        local state = require("neo-tree.sources.manager").get_state("filesystem")
-        local node = state.tree:get_node()
-        if node and (node.type == "file" or node.type == "directory") then
-            return node:get_id()
-        end
-        return nil
+        return require("neo-tree-node").path()
     end
 
     -- A terminal's name is term://..., not a path: use its shell's directory.
