@@ -52,7 +52,7 @@ local function with_neotree_directory(opts)
     return vim.tbl_extend("force", opts or {}, { cwd = directory })
 end
 
-local function focus_edit_window()
+local function leave_neo_tree()
     if vim.bo.filetype == "neo-tree" then
         require("util.edit-windows").focus()
     end
@@ -65,7 +65,7 @@ return {
             "<leader>ff",
             function()
                 local opts = with_neotree_directory(sorted_files([[--color=never --files -g "!.git" -g "!.jj"]]))
-                focus_edit_window()
+                leave_neo_tree()
                 require("fzf-lua").files(opts)
             end,
             desc = "Find Files",
@@ -75,7 +75,7 @@ return {
             function()
                 local opts =
                     with_neotree_directory(sorted_files("--color=never --files --hidden --no-ignore " .. rg_excludes()))
-                focus_edit_window()
+                leave_neo_tree()
                 require("fzf-lua").files(opts)
             end,
             desc = "Find Files everywhere (ignore rules off)",
@@ -84,7 +84,7 @@ return {
             "<leader>ft",
             function()
                 local opts = with_neotree_directory()
-                focus_edit_window()
+                leave_neo_tree()
                 require("fzf-lua").live_grep(opts)
             end,
             desc = "Live Grep",
@@ -93,7 +93,7 @@ return {
             "<leader>fg",
             function()
                 local opts = with_neotree_directory()
-                focus_edit_window()
+                leave_neo_tree()
                 require("fzf-lua").git_files(opts)
             end,
             desc = "Find Git Files",
@@ -106,7 +106,7 @@ return {
                         .. rg_excludes()
                         .. " -e",
                 })
-                focus_edit_window()
+                leave_neo_tree()
                 require("fzf-lua").live_grep(opts)
             end,
             desc = "Live Grep everywhere (ignore rules off)",
@@ -114,7 +114,7 @@ return {
         {
             "<leader>fb",
             function()
-                focus_edit_window()
+                leave_neo_tree()
                 require("fzf-lua").buffers()
             end,
             desc = "Buffers",
@@ -122,7 +122,7 @@ return {
         {
             "<leader>fh",
             function()
-                focus_edit_window()
+                leave_neo_tree()
                 require("fzf-lua").help_tags()
             end,
             desc = "Help Tags",
@@ -131,7 +131,7 @@ return {
             "<leader>fs",
             function()
                 local opts = with_neotree_directory({ search = vim.fn.input("Grep For > ") })
-                focus_edit_window()
+                leave_neo_tree()
                 require("fzf-lua").grep(opts)
             end,
             desc = "FZF grep with input",
@@ -149,7 +149,7 @@ return {
                     if not buf or not vim.api.nvim_buf_is_valid(buf) then
                         return
                     end
-                    require("ui.floats").make_modal(buf, "the fzf picker")
+                    require("ui.floats").keep_focus_inside(buf, "the fzf picker")
                     for _, key in ipairs({ "<C-h>", "<C-j>", "<C-k>" }) do
                         vim.keymap.set("t", key, key, {
                             buffer = buf,
@@ -158,13 +158,13 @@ return {
                         })
                     end
                     -- Ctrl-C, not fzf-lua's esc: its callback nvim can fail and strand the picker.
-                    local function abort()
+                    local function close_picker()
                         local chan = vim.bo[buf].channel
                         if chan and chan > 0 then
                             vim.api.nvim_chan_send(chan, string.char(3))
                         end
                     end
-                    vim.keymap.set("t", "<Esc>", abort, {
+                    vim.keymap.set("t", "<Esc>", close_picker, {
                         buffer = buf,
                         silent = true,
                         desc = "Close the picker",
@@ -175,7 +175,7 @@ return {
                         _G.__fzf_modal_keys = true
 
                         -- A hidden picker stays in __SELF for resume. Only one on screen counts.
-                        local function live()
+                        local function visible_picker()
                             local ok, win = pcall(function()
                                 return require("fzf-lua.win").__SELF()
                             end)
@@ -184,8 +184,8 @@ return {
                             end
                         end
 
-                        local function to_fzf(byte)
-                            local win = live()
+                        local function send_to_fzf(byte)
+                            local win = visible_picker()
                             local chan = win and win.fzf_bufnr and vim.bo[win.fzf_bufnr].channel
                             if chan and chan > 0 then
                                 vim.api.nvim_chan_send(chan, string.char(byte))
@@ -193,7 +193,7 @@ return {
                         end
 
                         local function focus_list()
-                            local win = live()
+                            local win = visible_picker()
                             if win and win.fzf_winid and vim.api.nvim_win_is_valid(win.fzf_winid) then
                                 vim.api.nvim_set_current_win(win.fzf_winid)
                                 vim.cmd.startinsert()
@@ -203,20 +203,20 @@ return {
                         local inside = {
                             ["<C-h>"] = focus_list,
                             ["<C-j>"] = function()
-                                to_fzf(0x0e)
+                                send_to_fzf(0x0e)
                             end,
                             ["<C-k>"] = function()
-                                to_fzf(0x10)
+                                send_to_fzf(0x10)
                             end,
                             ["<C-l>"] = function() end,
                             ["<Esc>"] = function()
                                 focus_list()
-                                to_fzf(0x03)
+                                send_to_fzf(0x03)
                             end,
                         }
 
                         -- maparg returns buffer-local maps.
-                        local function previous(lhs)
+                        local function global_normal_map(lhs)
                             local want = vim.api.nvim_replace_termcodes(lhs, true, true, true)
                             for _, m in ipairs(vim.api.nvim_get_keymap("n")) do
                                 if vim.api.nvim_replace_termcodes(m.lhs, true, true, true) == want then
@@ -226,9 +226,9 @@ return {
                         end
 
                         for key, fn in pairs(inside) do
-                            local prev = previous(key)
+                            local prev = global_normal_map(key)
                             vim.keymap.set("n", key, function()
-                                if live() then
+                                if visible_picker() then
                                     fn()
                                 elseif prev and prev.callback then
                                     prev.callback()

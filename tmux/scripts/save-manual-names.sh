@@ -2,7 +2,7 @@
 # Save the window names the user chose by hand, for tmux-resurrect.
 #
 # prefix+C and prefix+, set @manual_name, which nvim checks before renaming a
-# window (nvim/lua/ui/window-chrome.lua). resurrect saves no user options, so without
+# window (nvim/lua/features/window-title.lua). resurrect saves no user options, so without
 # this every restored window looked automatic again. Post-save-all hook.
 
 set -uo pipefail

@@ -62,7 +62,7 @@ function M.colors()
 end
 
 -- Own base, not NormalFloat: on that the name blocks vanish.
-function M.highlights()
+function M.set_highlights()
     local c = M.colors()
     local hls = {
         TmuxChipKey = { fg = c.number_fg, bg = c.number_bg },
@@ -87,7 +87,7 @@ end
 
 M.WINHIGHLIGHT = "NormalFloat:TmuxChipNormal,FloatBorder:TmuxChipBorder,CursorLine:TmuxChipCursorLine"
 
-function M.tabline(tabs, current, first_index, on_click)
+function M.render_tabs(tabs, current, first_index, on_click)
     -- %< goes before the tabs: placed after, it ate the close button.
     local parts = { "%<%#TmuxChipFill# " }
     local n = first_index or 1
@@ -117,10 +117,10 @@ function M.tabline(tabs, current, first_index, on_click)
     return table.concat(parts)
 end
 
-M.highlights()
+M.set_highlights()
 vim.api.nvim_create_autocmd("ColorScheme", {
     callback = function()
-        M.highlights()
+        M.set_highlights()
     end,
     desc = "Tmux chip highlights",
 })

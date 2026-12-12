@@ -16,24 +16,25 @@ if not vim.uv.fs_stat(lazypath) then
 end
 vim.opt.rtp:prepend(lazypath)
 
--- Order matters: terminal-mode's leader passthrough loads before features.
+-- Order matters: terminal-keys' leader passthrough loads before features.
 require("core.bigfile")
 require("core.options")
 require("core.keymaps")
-require("core.terminal-mode")
+require("core.terminal-keys")
 require("core.clipboard")
 require("core.autocmds")
 
-require("ui.window-chrome")
+require("features.window-title")
+require("ui.active-window")
 require("ui.floats")
 
 require("features.shortcut-help")
-require("features.terminal")
+require("features.terminals")
 require("features.markdown-runner")
 require("features.file-history")
-require("features.restart-clean")
-require("features.org-git")
-require("features.tmux-nav")
+require("features.clean-restart")
+require("features.multi-repo-lazygit")
+require("features.tmux-navigation")
 require("features.lazygit-float")
 require("features.gitsigns-diff")
 

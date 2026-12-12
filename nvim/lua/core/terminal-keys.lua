@@ -1,7 +1,7 @@
 -- Esc and leader keys in :terminal buffers.
 
 -- These apps read Esc and \ themselves, so those keys go to them.
-local TERM_APPS = {
+local FULLSCREEN_APPS = {
     vi = true,
     vim = true,
     nvim = true,
@@ -19,7 +19,7 @@ local TERM_APPS = {
     copilot = true,
 }
 
-local function term_app_channel()
+local function fullscreen_app_channel()
     if vim.bo.buftype ~= "terminal" then
         return nil
     end
@@ -32,7 +32,7 @@ local function term_app_channel()
     local ps = vim.system({ "ps", "-o", "stat=,comm=", "-t", (pty:gsub("^/dev/", "")) }, { text = true }):wait()
     for line in (ps.stdout or ""):gmatch("[^\n]+") do
         local stat, comm = line:match("^%s*(%S+)%s+(.+)$")
-        if stat and stat:find("+", 1, true) and TERM_APPS[vim.fs.basename(comm)] then
+        if stat and stat:find("+", 1, true) and FULLSCREEN_APPS[vim.fs.basename(comm)] then
             return chan
         end
     end
@@ -51,7 +51,7 @@ local function leader_passthrough(keys, desc)
 
     vim.keymap.set("t", seq, function()
         -- \9 stays here: it hides the float an app may run in.
-        local chan = keys ~= "9" and term_app_channel()
+        local chan = keys ~= "9" and fullscreen_app_channel()
         if chan then
             vim.api.nvim_chan_send(chan, vim.keycode(seq))
             return
@@ -78,7 +78,7 @@ leader_passthrough("[", "Back to previous file passthrough")
 leader_passthrough("]", "Forward to next file passthrough")
 
 vim.keymap.set("t", "<Esc>", function()
-    local chan = term_app_channel()
+    local chan = fullscreen_app_channel()
     if chan then
         vim.api.nvim_chan_send(chan, "\27")
     else

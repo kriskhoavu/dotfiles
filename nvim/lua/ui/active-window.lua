@@ -1,50 +1,9 @@
--- Window titles and active-window borders.
+-- Highlights the focused window: its ground, borders and line numbers.
 local api = vim.api
-local fn = vim.fn
 local gmatch = string.gmatch
 local unpack = table.unpack or unpack
 
-vim.opt.title = true
 vim.opt.fillchars:append({ vert = "|" })
-
-local function current_buffer_title()
-    local name = fn.expand("%:t")
-    if name == "" then
-        name = fn.fnamemodify(fn.getcwd(), ":t")
-    end
-    return name:gsub("[\r\n\t]", " ")
-end
-
-local last_tmux_title = nil
-local has_tmux = vim.env.TMUX and vim.env.TMUX_PANE and fn.executable("tmux") == 1
-local rename_seq = 0
-
--- Async: two blocking tmux calls cost ~30ms per buffer switch.
-local function rename_tmux_window(title)
-    rename_seq = rename_seq + 1
-    local seq, pane = rename_seq, vim.env.TMUX_PANE
-    vim.system({ "tmux", "display-message", "-p", "-t", pane, "#{@manual_name}" }, { text = true }, function(r)
-        if seq ~= rename_seq or r.code ~= 0 or vim.trim(r.stdout) == "1" then
-            return
-        end
-        vim.system({ "tmux", "rename-window", "-t", pane, title })
-    end)
-end
-
-local function sync_terminal_title()
-    local title = current_buffer_title()
-    vim.opt.titlestring = title
-
-    if has_tmux and title ~= last_tmux_title then
-        rename_tmux_window(title)
-        last_tmux_title = title
-    end
-end
-
-api.nvim_create_autocmd({ "BufEnter", "BufWinEnter", "WinEnter", "BufFilePost" }, {
-    group = api.nvim_create_augroup("dynamic_terminal_title", { clear = true }),
-    callback = sync_terminal_title,
-})
 
 local managed_hl_keys = {
     WinSeparator = true,
@@ -66,7 +25,7 @@ local managed_hl_keys = {
     NeoTreeSignColumn = true,
 }
 
-local function split_keep_unmanaged_winhighlight(existing)
+local function unmanaged_winhighlight_parts(existing)
     local parts = {}
     for chunk in gmatch(existing, "[^,]+") do
         local key, value = chunk:match("^%s*([^:]+):([^:]+)%s*$")
@@ -94,7 +53,7 @@ local function set_top_border(win)
     end
 end
 
-local function is_trackable_window(win)
+local function is_split_window(win)
     if not api.nvim_win_is_valid(win) then
         return false
     end
@@ -107,7 +66,7 @@ local function is_trackable_window(win)
 end
 
 local function apply_window_winhighlight(win, border_hl, is_active)
-    local parts = split_keep_unmanaged_winhighlight(vim.wo[win].winhighlight)
+    local parts = unmanaged_winhighlight_parts(vim.wo[win].winhighlight)
     local is_neotree = vim.bo[api.nvim_win_get_buf(win)].filetype == "neo-tree"
     parts[#parts + 1] = "WinSeparator:" .. border_hl
     parts[#parts + 1] = "VertSplit:" .. border_hl
@@ -157,7 +116,7 @@ local function apply_window_winhighlight(win, border_hl, is_active)
 end
 
 local function clear_managed_winhighlight(win)
-    local winhighlight = table.concat(split_keep_unmanaged_winhighlight(vim.wo[win].winhighlight), ",")
+    local winhighlight = table.concat(unmanaged_winhighlight_parts(vim.wo[win].winhighlight), ",")
     if vim.wo[win].winhighlight ~= winhighlight then
         vim.wo[win].winhighlight = winhighlight
     end
@@ -168,12 +127,12 @@ local function refresh_window_borders()
     local current = api.nvim_get_current_win()
     local active_border_wins = { [current] = true }
 
-    if api.nvim_win_is_valid(current) and is_trackable_window(current) then
+    if api.nvim_win_is_valid(current) and is_split_window(current) then
         local crow, ccol = unpack(api.nvim_win_get_position(current))
         local cheight = api.nvim_win_get_height(current)
 
         for _, win in ipairs(wins) do
-            if win ~= current and is_trackable_window(win) then
+            if win ~= current and is_split_window(win) then
                 local row, col = unpack(api.nvim_win_get_position(win))
                 local width = api.nvim_win_get_width(win)
                 local height = api.nvim_win_get_height(win)
@@ -194,7 +153,7 @@ local function refresh_window_borders()
     end
 
     for _, win in ipairs(wins) do
-        if is_trackable_window(win) then
+        if is_split_window(win) then
             local border_hl = active_border_wins[win] and "ActiveWindowBorder" or "InactiveWindowBorder"
             apply_window_winhighlight(win, border_hl, win == current)
             set_top_border(win)

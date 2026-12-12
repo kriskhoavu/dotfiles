@@ -1,4 +1,4 @@
-local function find_shortcut_help()
+local function find_shortcuts_file()
     local config_dir = vim.fn.resolve(vim.fn.stdpath("config"))
     local candidates = {
         vim.fn.fnamemodify(config_dir, ":h") .. "/SHORTCUTS.md",
@@ -13,7 +13,7 @@ local function find_shortcut_help()
     end
 end
 
-local chips = require("ui.tmux-chips")
+local chips = require("ui.tab-chips")
 local floats = require("ui.floats")
 
 local SHORT_LABEL = {
@@ -96,7 +96,7 @@ local function help_render()
             return help.win
         end, nil, { on_close = help_close })
 
-    vim.wo[help.win].winbar = chips.tabline(tabs, help.current, 1, "ShortcutHelpTabClick") .. help.close_x
+    vim.wo[help.win].winbar = chips.render_tabs(tabs, help.current, 1, "ShortcutHelpTabClick") .. help.close_x
 end
 
 function _G.ShortcutHelpTabClick(index)
@@ -144,12 +144,12 @@ function help_show(idx)
         end, { buffer = buf, silent = true, desc = "Shortcut help: previous section" })
     end
 
-    floats.attach(help.win, buf, { cursorline = true, label = "the shortcut help", nav = help_nav })
+    floats.show_buffer(help.win, buf, { cursorline = true, label = "the shortcut help", nav = help_nav })
     help_render()
 end
 
 vim.api.nvim_create_user_command("ShortcutHelp", function()
-    local path = find_shortcut_help()
+    local path = find_shortcuts_file()
     if not path then
         vim.notify("SHORTCUTS.md not found", vim.log.levels.WARN)
         return

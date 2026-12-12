@@ -1,7 +1,7 @@
 -- Make :restart start clean.
 -- :restart has no pre-save hook, so a saved Neo-tree fails with E95.
 
-local term_env = require("util.term-env")
+local terminal_env = require("util.terminal-env")
 
 local api = vim.api
 
@@ -17,9 +17,9 @@ local function wipe_all_buffers()
     end
 end
 
-local function open_workspace()
+local function open_start_layout()
     vim.cmd("silent! only")
-    term_env.without_tmux(function()
+    terminal_env.without_tmux(function()
         vim.cmd("terminal")
     end)
     vim.cmd("stopinsert")
@@ -40,7 +40,7 @@ end
 vim.cmd([[
   cnoreabbrev <expr> restart
     \ (getcmdtype() ==# ':' && getcmdline() ==# 'restart')
-    \ ? 'lua require("features.restart-clean").restart()'
+    \ ? 'lua require("features.clean-restart").restart()'
     \ : 'restart'
 ]])
 
@@ -55,7 +55,7 @@ if vim.v.startreason == "restart" then
         callback = function()
             vim.schedule(function()
                 wipe_all_buffers()
-                open_workspace()
+                open_start_layout()
                 vim.o.shortmess = shortmess
             end)
         end,

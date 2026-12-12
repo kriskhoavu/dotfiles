@@ -1,7 +1,7 @@
 local M = {}
 
 local function set_highlights()
-    local c = require("ui.tmux-chips").colors()
+    local c = require("ui.tab-chips").colors()
     vim.api.nvim_set_hl(0, "FloatChrome", { fg = c.overlay_1, bg = c.bg })
     vim.api.nvim_set_hl(0, "FloatChromeClose", { fg = c.crust, bg = c.red, bold = true })
     vim.api.nvim_set_hl(0, "FloatChromeCloseCap", { fg = c.red, bg = c.bg })
@@ -10,7 +10,7 @@ end
 set_highlights()
 vim.api.nvim_create_autocmd("ColorScheme", { callback = set_highlights, desc = "Float chrome highlights" })
 
-local function measure(value, total, fallback)
+local function size_in_cells(value, total, fallback)
     value = value or fallback
     if value <= 1 then
         return math.floor(total * value)
@@ -19,11 +19,11 @@ local function measure(value, total, fallback)
 end
 
 -- Override global Ctrl-hjkl and Alt keys per buffer, or focus leaves the float.
-function M.make_modal(buf, label, nav)
-    local tmux_nav = require("features.tmux-nav")
+function M.keep_focus_inside(buf, label, nav)
+    local tmux_nav = require("features.tmux-navigation")
     for _, key in ipairs({ "h", "j", "k", "l" }) do
         vim.keymap.set({ "n", "t" }, "<C-" .. key .. ">", function()
-            tmux_nav.to_tmux(key)
+            tmux_nav.select_tmux_pane(key)
         end, {
             buffer = buf,
             silent = true,
@@ -110,7 +110,7 @@ function M.close_segment(win, buf, opts)
         })
     end
 
-    local chips = require("ui.tmux-chips")
+    local chips = require("ui.tab-chips")
     return "%"
         .. id
         .. "@v:lua.FloatsCloseClick@"
@@ -123,7 +123,7 @@ function M.close_segment(win, buf, opts)
 end
 
 function M.close_button(win, buf, opts)
-    local function current()
+    local function window_id()
         return type(win) == "function" and win() or win
     end
 
@@ -131,14 +131,14 @@ function M.close_button(win, buf, opts)
     local winbar = left .. "%#FloatChrome#%=" .. M.close_segment(win, buf, opts)
 
     local function paint()
-        local w = current()
+        local w = window_id()
         if w and vim.api.nvim_win_is_valid(w) then
             vim.wo[w].winbar = winbar
         end
     end
     paint()
 
-    -- Repaint after core/terminal-mode.lua blanks the terminal winbar.
+    -- Repaint after core/terminal-keys.lua blanks the terminal winbar.
     vim.api.nvim_create_autocmd({ "TermOpen", "BufEnter", "WinEnter" }, {
         buffer = buf,
         callback = paint,
@@ -150,13 +150,13 @@ function M.close_button(win, buf, opts)
 end
 
 -- scrolloff 0: sidescrolloff 5 cuts lazygit's left border.
-local function dress_window(win, opts)
+local function apply_float_options(win, opts)
     vim.wo[win].sidescrolloff = 0
     vim.wo[win].scrolloff = 0
 
     local winhl = opts.winhighlight
     if winhl == nil then
-        winhl = require("ui.tmux-chips").WINHIGHLIGHT
+        winhl = require("ui.tab-chips").WINHIGHLIGHT
     end
     if winhl then
         vim.wo[win].winhighlight = winhl
@@ -177,8 +177,8 @@ end
 function M.open(opts)
     opts = opts or {}
 
-    local height = measure(opts.height, vim.o.lines, 0.9)
-    local width = measure(opts.width, vim.o.columns, 0.9)
+    local height = size_in_cells(opts.height, vim.o.lines, 0.9)
+    local width = size_in_cells(opts.width, vim.o.columns, 0.9)
     local buf = (opts.buf and vim.api.nvim_buf_is_valid(opts.buf)) and opts.buf or vim.api.nvim_create_buf(false, true)
 
     local config = {
@@ -196,10 +196,10 @@ function M.open(opts)
     end
 
     local win = vim.api.nvim_open_win(buf, opts.enter ~= false, config)
-    dress_window(win, opts)
+    apply_float_options(win, opts)
 
     if opts.modal ~= false then
-        M.make_modal(buf, opts.label, opts.nav)
+        M.keep_focus_inside(buf, opts.label, opts.nav)
     end
 
     if opts.close then
@@ -209,12 +209,12 @@ function M.open(opts)
     return buf, win
 end
 
-function M.attach(win, buf, opts)
+function M.show_buffer(win, buf, opts)
     opts = opts or {}
     vim.api.nvim_win_set_buf(win, buf)
-    dress_window(win, opts)
+    apply_float_options(win, opts)
     if opts.modal ~= false then
-        M.make_modal(buf, opts.label, opts.nav)
+        M.keep_focus_inside(buf, opts.label, opts.nav)
     end
 end
 

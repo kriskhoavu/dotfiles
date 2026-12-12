@@ -1,7 +1,7 @@
 -- How lazygit starts inside nvim, shared by \3 and \4.
 local M = {}
 
-function M.build()
+function M.command()
     local config_dir = vim.fn.stdpath("config")
     local configs = {}
 
@@ -24,25 +24,25 @@ end
 
 function M.start(opts)
     opts = opts or {}
-    local cmd, shim = M.build()
+    local cmd, shim = M.command()
     -- An argv list, not a shell string: the -ucf paths contain spaces.
     vim.fn.jobstart(cmd, {
         term = true,
         cwd = opts.cwd,
         env = vim.tbl_extend(
             "error",
-            require("util.term-env").job_env,
+            require("util.terminal-env").job_env,
             { LAZYGIT_NVIM_OPEN = shim, LAZYGIT_NVIM_FN = opts.handler }
         ),
         on_exit = opts.on_exit,
     })
     local buf = vim.api.nvim_get_current_buf()
     vim.bo[buf].buflisted = false
-    M.attach(buf, opts.on_enter)
+    M.setup_terminal_keys(buf, opts.on_enter)
     return buf
 end
 
-function M.edit(path, line)
+function M.open_file(path, line)
     vim.cmd.edit(vim.fn.fnameescape(path))
     line = tonumber(line) or 0
     if line > 0 then
@@ -51,7 +51,7 @@ function M.edit(path, line)
 end
 
 -- Esc must reach lazygit, else the global map steals it.
-function M.attach(buf, on_enter)
+function M.setup_terminal_keys(buf, on_enter)
     vim.keymap.set("t", "<Esc>", "<Esc>", { buffer = buf, silent = true, desc = "Send Esc to lazygit" })
     vim.api.nvim_create_autocmd({ "BufEnter", "WinEnter" }, {
         buffer = buf,

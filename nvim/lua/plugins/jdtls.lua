@@ -5,7 +5,7 @@ return {
     config = function()
         local mason_path = vim.fn.stdpath("data") .. "/mason/packages/jdtls"
 
-        local function get_os_config()
+        local function jdtls_config_dir_name()
             if vim.fn.has("mac") == 1 then
                 return vim.fn.system("uname -m"):match("arm64") and "config_mac_arm" or "config_mac"
             elseif vim.fn.has("win32") == 1 then
@@ -14,7 +14,7 @@ return {
             return vim.fn.system("uname -m"):match("arm") and "config_linux_arm" or "config_linux"
         end
 
-        local os_config = get_os_config()
+        local os_config = jdtls_config_dir_name()
         local java_home = os.getenv("JAVA_HOME")
         if not java_home then
             vim.notify("jdtls: JAVA_HOME is not set. Java runtime config will be skipped.", vim.log.levels.WARN)

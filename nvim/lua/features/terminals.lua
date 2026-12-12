@@ -1,10 +1,10 @@
 local api = vim.api
 local fn = vim.fn
 local floats = require("ui.floats")
-local term_env = require("util.term-env")
+local terminal_env = require("util.terminal-env")
 local state = { buf = -1, win = -1 }
 
-local function create_floating_window()
+local function open_float()
     return floats.open({
         buf = state.buf,
         width = 0.8,
@@ -13,23 +13,23 @@ local function create_floating_window()
     })
 end
 
-local function toggle_term()
+local function toggle_floating_terminal()
     if api.nvim_win_is_valid(state.win) then
         api.nvim_win_hide(state.win)
         return
     end
 
-    state.buf, state.win = create_floating_window()
+    state.buf, state.win = open_float()
     if state.paint then
         state.paint()
     end
 
     if vim.bo[state.buf].buftype ~= "terminal" then
         -- :terminal swaps in a new buffer, so guard that one, not the scratch.
-        term_env.without_tmux(vim.cmd.terminal)
+        terminal_env.without_tmux(vim.cmd.terminal)
         state.buf = api.nvim_get_current_buf()
         vim.bo[state.buf].buflisted = false
-        floats.make_modal(state.buf, "the floating terminal")
+        floats.keep_focus_inside(state.buf, "the floating terminal")
         state.paint = floats.close_button(
             function()
                 return state.win
@@ -49,8 +49,8 @@ local function toggle_term()
     vim.cmd.startinsert()
 end
 
-api.nvim_create_user_command("FloatingTerminal", toggle_term, {})
-vim.keymap.set({ "n", "t" }, "<leader>9", toggle_term, { desc = "Toggle floating terminal" })
+api.nvim_create_user_command("FloatingTerminal", toggle_floating_terminal, {})
+vim.keymap.set({ "n", "t" }, "<leader>9", toggle_floating_terminal, { desc = "Toggle floating terminal" })
 
 vim.keymap.set("n", "<leader>tt", function()
     local dir = require("util.neo-tree-node").dir()
@@ -61,9 +61,9 @@ vim.keymap.set("n", "<leader>tt", function()
     vim.cmd("enew")
     if dir then
         -- Not :lcd, which would leak into the saved session.
-        fn.jobstart(vim.o.shell, { term = true, cwd = dir, env = term_env.job_env })
+        fn.jobstart(vim.o.shell, { term = true, cwd = dir, env = terminal_env.job_env })
     else
-        term_env.without_tmux(function()
+        terminal_env.without_tmux(function()
             vim.cmd("terminal")
         end)
     end

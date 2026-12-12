@@ -12,7 +12,7 @@ local function close_keys()
 end
 
 -- Skip directory lines: showing them folds, as Enter does.
-local function move_and_show(key)
+local function move_and_show_diff(key)
     return function()
         vim.cmd("normal! " .. vim.v.count1 .. key)
         local view = require("diffview.lib").get_current_view()
@@ -25,8 +25,8 @@ end
 
 local function file_panel_keys()
     local keys = close_keys()
-    table.insert(keys, { "n", "j", move_and_show("j"), { desc = "Next line, show its diff" } })
-    table.insert(keys, { "n", "k", move_and_show("k"), { desc = "Previous line, show its diff" } })
+    table.insert(keys, { "n", "j", move_and_show_diff("j"), { desc = "Next line, show its diff" } })
+    table.insert(keys, { "n", "k", move_and_show_diff("k"), { desc = "Previous line, show its diff" } })
     return keys
 end
 

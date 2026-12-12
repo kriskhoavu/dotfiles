@@ -1,10 +1,10 @@
 -- Run the sh code block under the cursor.
 
 local floats = require("ui.floats")
-local term_env = require("util.term-env")
+local terminal_env = require("util.terminal-env")
 local RUNNABLE = { sh = true, bash = true, shell = true }
 
-local bg_tasks = {}
+local background_tasks = {}
 
 local function get_code_block_at_cursor()
     local buf = vim.api.nvim_get_current_buf()
@@ -54,7 +54,7 @@ local function hide_runner(win, job_id)
     vim.api.nvim_win_close(win, true)
 end
 
-local function set_close_keys(buf, close_runner)
+local function map_hide_key(buf, close_runner)
     vim.keymap.set(
         { "n", "t" },
         "Q",
@@ -63,12 +63,12 @@ local function set_close_keys(buf, close_runner)
     )
 end
 
-local function open_buf_in_float(buf, label)
+local function show_task_in_float(buf, label)
     local win
     local close_runner
     close_runner = function()
         local job_id
-        for _, t in ipairs(bg_tasks) do
+        for _, t in ipairs(background_tasks) do
             if t.buf == buf then
                 job_id = t.job_id
                 break
@@ -90,21 +90,21 @@ local function open_buf_in_float(buf, label)
         end,
     })
     vim.cmd.startinsert()
-    set_close_keys(buf, close_runner)
+    map_hide_key(buf, close_runner)
 end
 
-local function list_bg_tasks()
-    bg_tasks = vim.tbl_filter(function(t)
+local function pick_background_task()
+    background_tasks = vim.tbl_filter(function(t)
         return vim.api.nvim_buf_is_valid(t.buf)
-    end, bg_tasks)
+    end, background_tasks)
 
-    if #bg_tasks == 0 then
+    if #background_tasks == 0 then
         vim.notify("No background tasks running", vim.log.levels.INFO)
         return
     end
 
     local items = {}
-    for _, t in ipairs(bg_tasks) do
+    for _, t in ipairs(background_tasks) do
         local running = is_running(t.job_id)
         table.insert(items, { task = t, running = running })
     end
@@ -120,7 +120,7 @@ local function list_bg_tasks()
         end
         local chosen = items[idx]
         if vim.api.nvim_buf_is_valid(chosen.task.buf) then
-            open_buf_in_float(chosen.task.buf, chosen.task.label)
+            show_task_in_float(chosen.task.buf, chosen.task.label)
         else
             vim.notify("Task buffer is no longer available", vim.log.levels.WARN)
         end
@@ -128,7 +128,7 @@ local function list_bg_tasks()
 end
 
 -- Blocks use repo-root paths, not cwd- or file-relative ones.
-local function block_cwd(buf)
+local function code_block_cwd(buf)
     local file = vim.api.nvim_buf_get_name(buf)
     if file == "" then
         return vim.fn.getcwd()
@@ -146,7 +146,7 @@ end
 
 local function run_code_block()
     local source_buf = vim.api.nvim_get_current_buf()
-    local cwd = block_cwd(source_buf)
+    local cwd = code_block_cwd(source_buf)
     local block_lines, lang = get_code_block_at_cursor()
 
     if not block_lines or #block_lines == 0 then
@@ -180,13 +180,13 @@ local function run_code_block()
     local job_id = vim.fn.jobstart({ "bash", tmpfile }, {
         term = true,
         cwd = cwd,
-        env = term_env.job_env,
+        env = terminal_env.job_env,
         on_exit = function(_, exit_code)
             vim.fn.delete(tmpfile)
             vim.schedule(function()
-                bg_tasks = vim.tbl_filter(function(t)
+                background_tasks = vim.tbl_filter(function(t)
                     return t.buf ~= buf
-                end, bg_tasks)
+                end, background_tasks)
 
                 if vim.api.nvim_buf_is_valid(buf) then
                     local wins = vim.fn.win_findbuf(buf)
@@ -205,7 +205,7 @@ local function run_code_block()
     })
 
     local label = "Run: " .. lang .. " block"
-    table.insert(bg_tasks, { buf = buf, job_id = job_id, label = label })
+    table.insert(background_tasks, { buf = buf, job_id = job_id, label = label })
 
     -- Keep the job alive on close.
     vim.bo[buf].bufhidden = "hide"
@@ -215,11 +215,11 @@ local function run_code_block()
     close_runner = function()
         hide_runner(win, job_id)
     end
-    set_close_keys(buf, close_runner)
+    map_hide_key(buf, close_runner)
 end
 
 -- Global: a task outlives its document.
-vim.keymap.set("n", "<leader>ml", list_bg_tasks, { desc = "List background markdown runner tasks" })
+vim.keymap.set("n", "<leader>ml", pick_background_task, { desc = "List background markdown runner tasks" })
 
 vim.api.nvim_create_autocmd("FileType", {
     pattern = "markdown",

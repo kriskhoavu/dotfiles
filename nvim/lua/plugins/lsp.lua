@@ -63,7 +63,7 @@ return {
 
             vim.lsp.enable({ "lua_ls", "ts_ls", "eslint", "yamlls", "bashls", "helm_ls" }, true)
 
-            local function lsp_list(picker, builtin)
+            local function picker_or_builtin(picker, builtin)
                 return function()
                     local ok, fzf = pcall(require, "fzf-lua")
                     if ok then
@@ -78,12 +78,17 @@ return {
             vim.keymap.set(
                 "n",
                 "gi",
-                lsp_list("lsp_implementations", vim.lsp.buf.implementation),
+                picker_or_builtin("lsp_implementations", vim.lsp.buf.implementation),
                 { desc = "Go to implementation" }
             )
             vim.keymap.set("n", "gd", vim.lsp.buf.definition, { desc = "Go to definition" })
             vim.keymap.set("n", "gD", vim.lsp.buf.declaration, { desc = "Go to declaration" })
-            vim.keymap.set("n", "gr", lsp_list("lsp_references", vim.lsp.buf.references), { desc = "Find references" })
+            vim.keymap.set(
+                "n",
+                "gr",
+                picker_or_builtin("lsp_references", vim.lsp.buf.references),
+                { desc = "Find references" }
+            )
             vim.keymap.set("n", "<leader>rn", vim.lsp.buf.rename, { desc = "Rename symbol" })
             vim.keymap.set({ "n", "v" }, "<leader>ca", vim.lsp.buf.code_action, { desc = "Code action" })
             vim.keymap.set("n", "gs", vim.lsp.buf.signature_help, { desc = "Signature help" })
@@ -98,18 +103,8 @@ return {
             vim.keymap.set("n", "<leader>q", vim.diagnostic.setloclist, { desc = "Diagnostics to location list" })
 
             vim.keymap.set("n", "<leader>fm", function()
-                local filetype = vim.bo.filetype
-                local symbols_map = {
-                    python = "Function",
-                    javascript = "Function",
-                    typescript = "Function",
-                    java = "Class",
-                    lua = "Function",
-                    go = { "Method", "Struct", "Interface" },
-                }
-                local symbols = symbols_map[filetype] or "Function"
-                require("fzf-lua").lsp_document_symbols({ symbols = symbols })
-            end, { desc = "Find functions/classes in file" })
+                require("fzf-lua").lsp_document_symbols()
+            end, { desc = "List symbols in file" })
 
             vim.diagnostic.config({
                 virtual_text = { prefix = "●" },

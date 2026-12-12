@@ -192,10 +192,14 @@ return {
                     found, node = pcall(state.tree.get_node, state.tree)
                 end
                 local selected = found and node and node.name or ""
-                local function esc(text)
+                local function escape_statusline(text)
                     return (text:gsub("%%", "%%%%"))
                 end
-                return " " .. esc(vim.fn.fnamemodify(root, ":t")) .. "%=" .. esc(selected) .. " "
+                return " "
+                    .. escape_statusline(vim.fn.fnamemodify(root, ":t"))
+                    .. "%="
+                    .. escape_statusline(selected)
+                    .. " "
             end
             local neotree_statusline = "%{%v:lua.NeoTreeStatusline()%}"
 

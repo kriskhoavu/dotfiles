@@ -13,7 +13,7 @@ local index = 0
 -- Skips recording our own jumps.
 local navigating = false
 
-local function trackable(buf)
+local function is_file_buffer(buf)
     if not api.nvim_buf_is_valid(buf) then
         return false
     end
@@ -32,7 +32,7 @@ local function trackable(buf)
     return true
 end
 
-local function cursor()
+local function cursor_position()
     local ok, pos = pcall(api.nvim_win_get_cursor, 0)
     if not ok then
         return 1, 0
@@ -49,12 +49,12 @@ local function save_position()
         return
     end
 
-    entry.lnum, entry.col = cursor()
+    entry.lnum, entry.col = cursor_position()
 end
 
-local function record(buf)
+local function record_visit(buf)
     local path = api.nvim_buf_get_name(buf)
-    local lnum, col = cursor()
+    local lnum, col = cursor_position()
 
     local current = entries[index]
     if current and current.path == path then
@@ -76,7 +76,7 @@ local function record(buf)
     index = #entries
 end
 
-local function reachable(entry)
+local function can_reopen(entry)
     if fn.filereadable(entry.path) == 1 then
         return true
     end
@@ -85,7 +85,7 @@ local function reachable(entry)
     return buf ~= -1 and api.nvim_buf_is_loaded(buf)
 end
 
-local function jump(entry)
+local function open_entry(entry)
     require("util.edit-windows").focus({ files_only = true })
 
     vim.cmd("edit " .. fn.fnameescape(entry.path))
@@ -94,11 +94,11 @@ local function jump(entry)
     pcall(api.nvim_win_set_cursor, 0, { math.min(entry.lnum, last), entry.col })
 end
 
-local function navigate(step, what)
+local function step_history(step, what)
     save_position()
 
     local target = index + step
-    while entries[target] and not reachable(entries[target]) do
+    while entries[target] and not can_reopen(entries[target]) do
         target = target + step
     end
 
@@ -109,7 +109,7 @@ local function navigate(step, what)
     end
 
     navigating = true
-    local ok, err = pcall(jump, entry)
+    local ok, err = pcall(open_entry, entry)
     navigating = false
 
     if not ok then
@@ -121,11 +121,11 @@ local function navigate(step, what)
 end
 
 function M.back()
-    navigate(-1, "previous")
+    step_history(-1, "previous")
 end
 
 function M.forward()
-    navigate(1, "next")
+    step_history(1, "next")
 end
 
 local group = api.nvim_create_augroup("FileHistory", { clear = true })
@@ -136,14 +136,14 @@ api.nvim_create_autocmd("BufEnter", {
         if navigating then
             return
         end
-        if not trackable(args.buf) then
+        if not is_file_buffer(args.buf) then
             return
         end
         if args.buf ~= api.nvim_get_current_buf() then
             return
         end
 
-        record(args.buf)
+        record_visit(args.buf)
     end,
 })
 
@@ -153,7 +153,7 @@ api.nvim_create_autocmd("BufLeave", {
         if navigating then
             return
         end
-        if not trackable(args.buf) then
+        if not is_file_buffer(args.buf) then
             return
         end
 
