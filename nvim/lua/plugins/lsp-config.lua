@@ -23,9 +23,10 @@ return {
 		dependencies = { "williamboman/mason.nvim" },
 		config = function()
 			require("mason-lspconfig").setup({
-				auto_install = true,
 				ensure_installed = { "lua_ls", "ts_ls", "eslint", "yamlls", "bashls", "helm_ls", "jdtls" },
-				-- Note: jdtls is handled by nvim-jdtls plugin in lsp-jdtls.lua
+				-- nvim-jdtls starts jdtls (lsp-jdtls.lua). Left enabled here, a second,
+				-- untuned jdtls started for Java files outside a project and outlived nvim.
+				automatic_enable = { exclude = { "jdtls" } },
 			})
 		end,
 	},
