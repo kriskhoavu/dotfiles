@@ -27,7 +27,9 @@ local function rename_tmux_window(title)
     rename_seq = rename_seq + 1
     local seq, pane = rename_seq, vim.env.TMUX_PANE
     vim.system({ "tmux", "display-message", "-p", "-t", pane, "#{@manual_name}" }, { text = true }, function(r)
-        if seq ~= rename_seq or r.code ~= 0 or vim.trim(r.stdout) == "1" then return end
+        if seq ~= rename_seq or r.code ~= 0 or vim.trim(r.stdout) == "1" then
+            return
+        end
         vim.system({ "tmux", "rename-window", "-t", pane, title })
     end)
 end
@@ -193,8 +195,8 @@ local function refresh_window_borders()
     end
 
     -- bufferline's "File Explorer" header sits outside every window; follow the tree.
-    local tree_hl = vim.bo[api.nvim_win_get_buf(current)].filetype == "neo-tree"
-        and "ActiveNeoTreeHeader" or "InactiveNeoTreeHeader"
+    local tree_hl = vim.bo[api.nvim_win_get_buf(current)].filetype == "neo-tree" and "ActiveNeoTreeHeader"
+        or "InactiveNeoTreeHeader"
     if api.nvim_get_hl(0, { name = "NeoTreeHeader" }).link ~= tree_hl then
         api.nvim_set_hl(0, "NeoTreeHeader", { link = tree_hl })
     end

@@ -56,15 +56,21 @@ return {
 
             on_attach = function(bufnr)
                 -- false skips the attach: see lua/core/bigfile.lua.
-                if vim.b[bufnr].bigfile then return false end
+                if vim.b[bufnr].bigfile then
+                    return false
+                end
                 local gs = package.loaded.gitsigns
                 local function map(mode, l, r, desc)
                     vim.keymap.set(mode, l, r, { buffer = bufnr, desc = desc })
                 end
 
                 -- navigation
-                map("n", "]h", function() gs.nav_hunk("next") end, "Next hunk")
-                map("n", "[h", function() gs.nav_hunk("prev") end, "Prev hunk")
+                map("n", "]h", function()
+                    gs.nav_hunk("next")
+                end, "Next hunk")
+                map("n", "[h", function()
+                    gs.nav_hunk("prev")
+                end, "Prev hunk")
 
                 -- Actions (hunk)
                 map("n", "<leader>hs", gs.stage_hunk, "Stage hunk")
@@ -84,7 +90,7 @@ return {
 
                 -- Blame
                 map("n", "<leader>hb", function()
-                   gs.blame_line({ full = true })
+                    gs.blame_line({ full = true })
                 end, "Blame line (full)")
                 map("n", "<leader>hB", gs.toggle_current_line_blame, "Toggle line blame")
 

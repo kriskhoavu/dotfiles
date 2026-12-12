@@ -3,8 +3,7 @@ local api = vim.api
 local M = {}
 
 function M.is_editing(win)
-    return api.nvim_win_get_config(win).relative == ""
-        and vim.bo[api.nvim_win_get_buf(win)].filetype ~= "neo-tree"
+    return api.nvim_win_get_config(win).relative == "" and vim.bo[api.nvim_win_get_buf(win)].filetype ~= "neo-tree"
 end
 
 -- Editing windows of a tabpage (default: current), in layout order.

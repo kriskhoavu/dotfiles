@@ -39,22 +39,30 @@ end
 
 for _, dir in ipairs({ "h", "j", "k", "l" }) do
     local key = "<C-" .. dir .. ">"
-    vim.keymap.set("n", key, function() navigate(dir) end, { silent = true, desc = "Move to split or tmux pane" })
+    vim.keymap.set("n", key, function()
+        navigate(dir)
+    end, { silent = true, desc = "Move to split or tmux pane" })
     -- Insert mode: leave insert mode first, then move.
     vim.keymap.set("i", key, function()
         vim.cmd("stopinsert")
-        vim.schedule(function() navigate(dir) end)
+        vim.schedule(function()
+            navigate(dir)
+        end)
     end, { silent = true, desc = "Move to split or tmux pane" })
     -- Terminal mode: back to normal mode first, then move.
     vim.keymap.set("t", key, function()
         vim.api.nvim_feedkeys(vim.keycode("<C-\\><C-n>"), "n", false)
-        vim.schedule(function() navigate(dir) end)
+        vim.schedule(function()
+            navigate(dir)
+        end)
     end, { silent = true, desc = "Move to split or tmux pane" })
 end
 
 -- tmux hands Ctrl-\ to nvim too: go to the last tmux pane.
 vim.keymap.set("n", "<C-\\>", function()
-    if PANE then vim.system({ "tmux", "select-pane", "-t", PANE, "-l" }) end
+    if PANE then
+        vim.system({ "tmux", "select-pane", "-t", PANE, "-l" })
+    end
 end, { silent = true, desc = "Last tmux pane" })
 
 return M

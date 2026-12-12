@@ -18,12 +18,20 @@ local navigating = false
 
 -- Only on-disk file buffers: no terminals, Neo-tree or scheme:// buffers.
 local function trackable(buf)
-    if not api.nvim_buf_is_valid(buf) then return false end
-    if vim.bo[buf].buftype ~= "" then return false end
+    if not api.nvim_buf_is_valid(buf) then
+        return false
+    end
+    if vim.bo[buf].buftype ~= "" then
+        return false
+    end
 
     local name = api.nvim_buf_get_name(buf)
-    if name == "" then return false end
-    if name:match("^%a[%w+.-]*://") then return false end
+    if name == "" then
+        return false
+    end
+    if name:match("^%a[%w+.-]*://") then
+        return false
+    end
 
     return true
 end
@@ -31,15 +39,21 @@ end
 -- Guarded: the window can be odd while buffers are torn down.
 local function cursor()
     local ok, pos = pcall(api.nvim_win_get_cursor, 0)
-    if not ok then return 1, 0 end
+    if not ok then
+        return 1, 0
+    end
     return pos[1], pos[2]
 end
 
 -- Remember the line, so coming back lands there, not at the top.
 local function save_position()
     local entry = entries[index]
-    if not entry then return end
-    if entry.path ~= api.nvim_buf_get_name(0) then return end
+    if not entry then
+        return
+    end
+    if entry.path ~= api.nvim_buf_get_name(0) then
+        return
+    end
 
     entry.lnum, entry.col = cursor()
 end
@@ -71,7 +85,9 @@ end
 
 -- Jumpable if the file exists or is still loaded (e.g. never written).
 local function reachable(entry)
-    if fn.filereadable(entry.path) == 1 then return true end
+    if fn.filereadable(entry.path) == 1 then
+        return true
+    end
 
     local buf = fn.bufnr(entry.path)
     return buf ~= -1 and api.nvim_buf_is_loaded(buf)
@@ -127,9 +143,15 @@ local group = api.nvim_create_augroup("FileHistory", { clear = true })
 api.nvim_create_autocmd("BufEnter", {
     group = group,
     callback = function(args)
-        if navigating then return end
-        if not trackable(args.buf) then return end
-        if args.buf ~= api.nvim_get_current_buf() then return end
+        if navigating then
+            return
+        end
+        if not trackable(args.buf) then
+            return
+        end
+        if args.buf ~= api.nvim_get_current_buf() then
+            return
+        end
 
         record(args.buf)
     end,
@@ -138,8 +160,12 @@ api.nvim_create_autocmd("BufEnter", {
 api.nvim_create_autocmd("BufLeave", {
     group = group,
     callback = function(args)
-        if navigating then return end
-        if not trackable(args.buf) then return end
+        if navigating then
+            return
+        end
+        if not trackable(args.buf) then
+            return
+        end
 
         save_position()
     end,

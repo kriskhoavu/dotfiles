@@ -5,49 +5,53 @@ local term_env = require("util.term-env")
 local state = { buf = -1, win = -1 }
 
 local function create_floating_window()
-	return floats.open({
-		buf = state.buf,
-		width = 0.8,
-		height = 0.8,
-		label = "the floating terminal",
-	})
+    return floats.open({
+        buf = state.buf,
+        width = 0.8,
+        height = 0.8,
+        label = "the floating terminal",
+    })
 end
 
 local function toggle_term()
-	if api.nvim_win_is_valid(state.win) then
-		api.nvim_win_hide(state.win)
-		return
-	end
+    if api.nvim_win_is_valid(state.win) then
+        api.nvim_win_hide(state.win)
+        return
+    end
 
-	state.buf, state.win = create_floating_window()
-	if state.paint then
-		state.paint()
-	end
+    state.buf, state.win = create_floating_window()
+    if state.paint then
+        state.paint()
+    end
 
-	if vim.bo[state.buf].buftype ~= "terminal" then
-		-- :terminal replaces the window's buffer rather than converting it, so
-		-- the scratch buffer and everything attached to it is thrown away.
-		-- Re-read and guard the real one, or Ctrl-hjkl walks out of the float.
-		term_env.without_tmux(vim.cmd.terminal)
-		state.buf = api.nvim_get_current_buf()
-		vim.bo[state.buf].buflisted = false -- prevent it from appearing in bufferline
-		floats.make_modal(state.buf, "the floating terminal")
-		-- Hide rather than close: \9 is a toggle, and the shell inside it keeps
-		-- its history, its cwd and whatever is running.
-		state.paint = floats.close_button(function()
-			return state.win
-		end, state.buf, {
-			on_close = function()
-				if api.nvim_win_is_valid(state.win) then
-					api.nvim_win_hide(state.win)
-					state.win = -1
-				end
-			end,
-		})
-	end
+    if vim.bo[state.buf].buftype ~= "terminal" then
+        -- :terminal replaces the window's buffer rather than converting it, so
+        -- the scratch buffer and everything attached to it is thrown away.
+        -- Re-read and guard the real one, or Ctrl-hjkl walks out of the float.
+        term_env.without_tmux(vim.cmd.terminal)
+        state.buf = api.nvim_get_current_buf()
+        vim.bo[state.buf].buflisted = false -- prevent it from appearing in bufferline
+        floats.make_modal(state.buf, "the floating terminal")
+        -- Hide rather than close: \9 is a toggle, and the shell inside it keeps
+        -- its history, its cwd and whatever is running.
+        state.paint = floats.close_button(
+            function()
+                return state.win
+            end,
+            state.buf,
+            {
+                on_close = function()
+                    if api.nvim_win_is_valid(state.win) then
+                        api.nvim_win_hide(state.win)
+                        state.win = -1
+                    end
+                end,
+            }
+        )
+    end
 
-	-- Ensure the terminal starts in insert mode
-  vim.cmd.startinsert()
+    -- Ensure the terminal starts in insert mode
+    vim.cmd.startinsert()
 end
 
 api.nvim_create_user_command("FloatingTerminal", toggle_term, {})
@@ -57,23 +61,23 @@ vim.keymap.set({ "n", "t" }, "<leader>9", toggle_term, { desc = "Toggle floating
 -- <leader>tt: Open a real terminal as a bufferline tab. From Neo-tree it
 -- starts in the folder under the cursor.
 vim.keymap.set("n", "<leader>tt", function()
-	-- Read it before the window changes.
-	local dir = require("util.neo-tree-node").dir()
+    -- Read it before the window changes.
+    local dir = require("util.neo-tree-node").dir()
 
-	-- "enew" replaces the current window's buffer, so from Neo-tree it hands
-	-- the sidebar to the terminal. Pick an editing window up front, splitting
-	-- one off if there is none.
-	require("util.edit-windows").focus({ split = true })
+    -- "enew" replaces the current window's buffer, so from Neo-tree it hands
+    -- the sidebar to the terminal. Pick an editing window up front, splitting
+    -- one off if there is none.
+    require("util.edit-windows").focus({ split = true })
 
-	vim.cmd("enew")
-	if dir then
-		-- jobstart takes the cwd per job. :lcd would stick to the window and
-		-- end up in the saved session.
-		fn.jobstart(vim.o.shell, { term = true, cwd = dir, env = term_env.job_env })
-	else
-		term_env.without_tmux(function()
-			vim.cmd("terminal")
-		end)
-	end
-	vim.cmd("startinsert")
+    vim.cmd("enew")
+    if dir then
+        -- jobstart takes the cwd per job. :lcd would stick to the window and
+        -- end up in the saved session.
+        fn.jobstart(vim.o.shell, { term = true, cwd = dir, env = term_env.job_env })
+    else
+        term_env.without_tmux(function()
+            vim.cmd("terminal")
+        end)
+    end
+    vim.cmd("startinsert")
 end, { desc = "Open terminal as tab" })

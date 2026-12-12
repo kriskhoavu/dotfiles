@@ -6,19 +6,35 @@
 -- this nvim: Esc here dropped to this nvim's normal mode, and the next
 -- a / i / :qa landed in it.
 local TERM_APPS = {
-    vi = true, vim = true, nvim = true, view = true, less = true, man = true,
-    lazygit = true, fzf = true, htop = true, btop = true, top = true, k9s = true,
-    claude = true, codex = true, copilot = true,
+    vi = true,
+    vim = true,
+    nvim = true,
+    view = true,
+    less = true,
+    man = true,
+    lazygit = true,
+    fzf = true,
+    htop = true,
+    btop = true,
+    top = true,
+    k9s = true,
+    claude = true,
+    codex = true,
+    copilot = true,
 }
 
 -- The channel of the current terminal buffer when a TERM_APPS app is in its
 -- foreground process group ("+" in ps's stat), else nil.
 local function term_app_channel()
-    if vim.bo.buftype ~= "terminal" then return nil end
+    if vim.bo.buftype ~= "terminal" then
+        return nil
+    end
     local chan = vim.bo.channel
     local info = chan and chan > 0 and vim.api.nvim_get_chan_info(chan)
     local pty = info and info.pty
-    if not pty or pty == "" then return nil end
+    if not pty or pty == "" then
+        return nil
+    end
     local ps = vim.system({ "ps", "-o", "stat=,comm=", "-t", (pty:gsub("^/dev/", "")) }, { text = true }):wait()
     for line in (ps.stdout or ""):gmatch("[^\n]+") do
         local stat, comm = line:match("^%s*(%S+)%s+(.+)$")
@@ -78,28 +94,32 @@ vim.keymap.set("t", "<Esc>", function()
     end
 end, { desc = "Exit terminal mode, or Esc to a full-screen app" })
 vim.keymap.set("t", "<C-]>", function()
-  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "n", false)
+    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "n", false)
 end, { desc = "Send Esc to terminal app" })
 
 -- Hide statusline for terminal buffers; split windows keep the winbar, which
 -- ui/window-chrome.lua draws as the top border.
 local function style_terminal_window(win)
-  if vim.bo[vim.api.nvim_win_get_buf(win)].buftype ~= "terminal" then return end
-  vim.wo[win].statusline = " "
-  if vim.api.nvim_win_get_config(win).relative ~= "" then
-    vim.wo[win].winbar = ""
-  end
+    if vim.bo[vim.api.nvim_win_get_buf(win)].buftype ~= "terminal" then
+        return
+    end
+    vim.wo[win].statusline = " "
+    if vim.api.nvim_win_get_config(win).relative ~= "" then
+        vim.wo[win].winbar = ""
+    end
 end
 vim.api.nvim_create_autocmd({ "TermOpen", "BufEnter", "WinEnter" }, {
-  callback = function() style_terminal_window(0) end,
+    callback = function()
+        style_terminal_window(0)
+    end,
 })
 -- Terminals a session restored before these autocmds existed.
 vim.api.nvim_create_autocmd("VimEnter", {
-  callback = function()
-    vim.defer_fn(function()
-      for _, win in ipairs(vim.api.nvim_list_wins()) do
-        style_terminal_window(win)
-      end
-    end, 10)
-  end,
+    callback = function()
+        vim.defer_fn(function()
+            for _, win in ipairs(vim.api.nvim_list_wins()) do
+                style_terminal_window(win)
+            end
+        end, 10)
+    end,
 })

@@ -2,30 +2,30 @@
 -- ignore rules so gitignored sub-repos show, which lets the junk back in; this
 -- list takes it out again (fen: 35252 files -> 1864). No slash = any depth.
 local EXCLUDE = {
-	".git",
-	"node_modules",
-	".venv",
-	"venv",
-	"__pycache__",
-	"dist",
-	"build",
-	"target",
-	".gradle",
-	"vendor",
-	".next",
-	".turbo",
-	"coverage",
-	".terraform",
-	".mypy_cache",
-	".pytest_cache",
+    ".git",
+    "node_modules",
+    ".venv",
+    "venv",
+    "__pycache__",
+    "dist",
+    "build",
+    "target",
+    ".gradle",
+    "vendor",
+    ".next",
+    ".turbo",
+    "coverage",
+    ".terraform",
+    ".mypy_cache",
+    ".pytest_cache",
 }
 
 local function rg_excludes()
-	local out = {}
-	for _, dir in ipairs(EXCLUDE) do
-		out[#out + 1] = ("-g '!%s'"):format(dir)
-	end
-	return table.concat(out, " ")
+    local out = {}
+    for _, dir in ipairs(EXCLUDE) do
+        out[#out + 1] = ("-g '!%s'"):format(dir)
+    end
+    return table.concat(out, " ")
 end
 
 -- rg prints in whatever order its threads finish, so one directory's hits
@@ -34,7 +34,7 @@ end
 -- after a parallel walk costs next to nothing, but the list now arrives
 -- whole rather than streaming. -s keeps a file's lines in line order.
 local SORT_FILES = "LC_ALL=C sort"
-local SORT_GREP  = "LC_ALL=C sort -t: -k1,1 -s"
+local SORT_GREP = "LC_ALL=C sort -t: -k1,1 -s"
 
 -- The files picker's own command with the sort piped on; fzf-lua inserts its
 -- --hidden toggle after the first word, so the pipe survives it.
@@ -62,7 +62,9 @@ end
 
 -- From NeoTree, focus an editing window first so the pick opens there.
 local function focus_edit_window()
-    if vim.bo.filetype == "neo-tree" then require("util.edit-windows").focus() end
+    if vim.bo.filetype == "neo-tree" then
+        require("util.edit-windows").focus()
+    end
 end
 
 return {
@@ -83,14 +85,31 @@ return {
             -- Ignore rules off, EXCLUDE back on: reaches .env and gitignored sub-repos.
             "<leader>fF",
             function()
-                local opts = with_neotree_directory(sorted_files("--color=never --files --hidden --no-ignore " .. rg_excludes()))
+                local opts =
+                    with_neotree_directory(sorted_files("--color=never --files --hidden --no-ignore " .. rg_excludes()))
                 focus_edit_window()
                 require("fzf-lua").files(opts)
             end,
             desc = "Find Files everywhere (ignore rules off)",
         },
-        { "<leader>ft", function() local opts = with_neotree_directory(); focus_edit_window(); require("fzf-lua").live_grep(opts) end, desc = "Live Grep" },
-        { "<leader>fg", function() local opts = with_neotree_directory(); focus_edit_window(); require("fzf-lua").git_files(opts) end, desc = "Find Git Files" },
+        {
+            "<leader>ft",
+            function()
+                local opts = with_neotree_directory()
+                focus_edit_window()
+                require("fzf-lua").live_grep(opts)
+            end,
+            desc = "Live Grep",
+        },
+        {
+            "<leader>fg",
+            function()
+                local opts = with_neotree_directory()
+                focus_edit_window()
+                require("fzf-lua").git_files(opts)
+            end,
+            desc = "Find Git Files",
+        },
         {
             -- \fF's rules applied to contents: the uppercase twin of \ft.
             "<leader>fT",
@@ -105,8 +124,22 @@ return {
             end,
             desc = "Live Grep everywhere (ignore rules off)",
         },
-        { "<leader>fb", function() focus_edit_window(); require("fzf-lua").buffers() end, desc = "Buffers" },
-        { "<leader>fh", function() focus_edit_window(); require("fzf-lua").help_tags() end, desc = "Help Tags" },
+        {
+            "<leader>fb",
+            function()
+                focus_edit_window()
+                require("fzf-lua").buffers()
+            end,
+            desc = "Buffers",
+        },
+        {
+            "<leader>fh",
+            function()
+                focus_edit_window()
+                require("fzf-lua").help_tags()
+            end,
+            desc = "Help Tags",
+        },
         {
             "<leader>fs",
             function()
@@ -193,8 +226,12 @@ return {
                         -- 0x0e/0x10 = Ctrl-n/Ctrl-p, fzf's down/up, to step the list from the preview.
                         local inside = {
                             ["<C-h>"] = focus_list,
-                            ["<C-j>"] = function() to_fzf(0x0e) end,
-                            ["<C-k>"] = function() to_fzf(0x10) end,
+                            ["<C-j>"] = function()
+                                to_fzf(0x0e)
+                            end,
+                            ["<C-k>"] = function()
+                                to_fzf(0x10)
+                            end,
                             ["<C-l>"] = function() end,
                             ["<Esc>"] = function()
                                 focus_list()
@@ -230,7 +267,7 @@ return {
                         end
                     end
 
--- Ctrl-l steps into the preview; Ctrl-h there (above) steps back.
+                    -- Ctrl-l steps into the preview; Ctrl-h there (above) steps back.
                     vim.keymap.set("t", "<C-l>", function()
                         local ok, win = pcall(function()
                             return require("fzf-lua.win").__SELF()

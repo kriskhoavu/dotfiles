@@ -134,50 +134,54 @@ vim.keymap.set("i", "<leader>`", focus_leftmost_edit_window_from_insert, { desc 
 -- VSCode-like keybindings
 -- Cmd+Shift+d: Move current buffer to right split (like VSCode moveEditorToNextGroup/IntelliJ Move to Opposite Group)
 vim.keymap.set("n", "<leader>sd", function()
-    if vim.bo.filetype == "neo-tree" then return end
+    if vim.bo.filetype == "neo-tree" then
+        return
+    end
     local current_buf = vim.api.nvim_get_current_buf()
     local edit_windows = require("util.edit-windows")
     local edit_wins = edit_windows.list()
     local current_win = vim.api.nvim_get_current_win()
     if #edit_wins <= 1 then
-      -- Only one split: place the current buffer on the right and keep the
-      -- other listed buffer on the left.  Do not rely on :bprevious here:
-      -- the alternate-buffer history is not guaranteed for file buffers.
-      local replacement_buf = vim.fn.bufnr("#")
-      if replacement_buf == current_buf or vim.fn.buflisted(replacement_buf) == 0 then
-        replacement_buf = nil
-        for _, bufinfo in ipairs(vim.fn.getbufinfo({ buflisted = 1 })) do
-          if bufinfo.bufnr ~= current_buf then
-            replacement_buf = bufinfo.bufnr
-            break
-          end
+        -- Only one split: place the current buffer on the right and keep the
+        -- other listed buffer on the left.  Do not rely on :bprevious here:
+        -- the alternate-buffer history is not guaranteed for file buffers.
+        local replacement_buf = vim.fn.bufnr("#")
+        if replacement_buf == current_buf or vim.fn.buflisted(replacement_buf) == 0 then
+            replacement_buf = nil
+            for _, bufinfo in ipairs(vim.fn.getbufinfo({ buflisted = 1 })) do
+                if bufinfo.bufnr ~= current_buf then
+                    replacement_buf = bufinfo.bufnr
+                    break
+                end
+            end
         end
-      end
 
-      vim.cmd("vsplit")
-      local left_win, right_win
-      for _, win in ipairs(edit_windows.list()) do
-        local col = vim.api.nvim_win_get_position(win)[2]
-        if not left_win or col < left_win.col then
-          left_win = { id = win, col = col }
+        vim.cmd("vsplit")
+        local left_win, right_win
+        for _, win in ipairs(edit_windows.list()) do
+            local col = vim.api.nvim_win_get_position(win)[2]
+            if not left_win or col < left_win.col then
+                left_win = { id = win, col = col }
+            end
+            if not right_win or col > right_win.col then
+                right_win = { id = win, col = col }
+            end
         end
-        if not right_win or col > right_win.col then
-          right_win = { id = win, col = col }
-        end
-      end
 
-      if replacement_buf and left_win and right_win then
-        vim.api.nvim_win_set_buf(left_win.id, replacement_buf)
-        vim.api.nvim_win_set_buf(right_win.id, current_buf)
-        vim.api.nvim_set_current_win(right_win.id)
-      end
+        if replacement_buf and left_win and right_win then
+            vim.api.nvim_win_set_buf(left_win.id, replacement_buf)
+            vim.api.nvim_win_set_buf(right_win.id, current_buf)
+            vim.api.nvim_set_current_win(right_win.id)
+        end
     else
-      -- Multiple splits: move buffer to the rightmost editing window
-      local right_win = edit_wins[#edit_wins]
-      if current_win == right_win then return end
-      vim.api.nvim_win_set_buf(right_win, current_buf)
-      vim.cmd("bprevious")
-      vim.api.nvim_set_current_win(right_win)
+        -- Multiple splits: move buffer to the rightmost editing window
+        local right_win = edit_wins[#edit_wins]
+        if current_win == right_win then
+            return
+        end
+        vim.api.nvim_win_set_buf(right_win, current_buf)
+        vim.cmd("bprevious")
+        vim.api.nvim_set_current_win(right_win)
     end
 end, { desc = "Move buffer to right split" })
 
@@ -187,19 +191,21 @@ vim.keymap.set("n", "<leader>sa", function()
     local edit_wins = require("util.edit-windows").list()
     local left_win = edit_wins[1]
     local current_win = vim.api.nvim_get_current_win()
-    if #edit_wins <= 1 or current_win == left_win then return end
+    if #edit_wins <= 1 or current_win == left_win then
+        return
+    end
     vim.api.nvim_win_close(current_win, false)
     vim.api.nvim_set_current_win(left_win)
 end, { desc = "Close split, keep its buffer, focus left" })
 
 -- Copy the diagnostic under the cursor.
 vim.keymap.set("n", "<leader>ce", function()
-	local diagnostics = vim.diagnostic.get(0, { lnum = vim.fn.line(".") - 1 })
-	if #diagnostics > 0 then
-		local message = diagnostics[1].message
-		vim.fn.setreg("+", message)
-		print("Copied diagnostic: " .. message)
-	else
-		print("No diagnostic at cursor")
-	end
+    local diagnostics = vim.diagnostic.get(0, { lnum = vim.fn.line(".") - 1 })
+    if #diagnostics > 0 then
+        local message = diagnostics[1].message
+        vim.fn.setreg("+", message)
+        print("Copied diagnostic: " .. message)
+    else
+        print("No diagnostic at cursor")
+    end
 end, { noremap = true, silent = true, desc = "Copy diagnostic to clipboard" })

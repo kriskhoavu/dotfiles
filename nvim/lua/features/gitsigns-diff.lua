@@ -31,8 +31,7 @@ local function origin_windows(tab)
     local wins = {}
     for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
         if vim.api.nvim_win_is_valid(win) and not is_revision_buf(vim.api.nvim_win_get_buf(win)) then
-            local match = known and vim.api.nvim_win_get_buf(win) == origin
-                or (not known and vim.wo[win].diff)
+            local match = known and vim.api.nvim_win_get_buf(win) == origin or (not known and vim.wo[win].diff)
             if match then
                 table.insert(wins, win)
             end
@@ -139,5 +138,7 @@ vim.api.nvim_create_autocmd("WinClosed", {
 return {
     toggle = toggle_gitsigns_diff,
     close = close_gitsigns_diff_view,
-    is_open = function() return #revision_windows(0) > 0 end,
+    is_open = function()
+        return #revision_windows(0) > 0
+    end,
 }
