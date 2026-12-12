@@ -1,7 +1,16 @@
 return {
     "stevearc/conform.nvim",
-    event = "BufWritePre",
     cmd = "ConformInfo",
+    keys = {
+        {
+            "<leader>gf",
+            function()
+                require("conform").format({ async = true, lsp_fallback = true })
+            end,
+            mode = { "n", "v" },
+            desc = "Format file or range",
+        },
+    },
     config = function()
         require("conform").setup({
             formatters_by_ft = {
@@ -15,11 +24,7 @@ return {
                 html = { "prettier" },
                 css = { "prettier" },
                 markdown = { "prettier" },
-                java = { "google-java-format" },
             },
         })
-        vim.keymap.set({ "n", "v" }, "<leader>gf", function()
-            require("conform").format({ async = true, lsp_fallback = true })
-        end, { desc = "Format file or range" })
     end,
 }
