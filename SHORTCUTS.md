@@ -206,7 +206,7 @@ Note `gd`, `gr` and `gs` do something different inside the Git status tree (`\gs
 | `[d` / `]d` | Normal         | Jump to the previous / next problem in this file.  | Walk the errors instead of hunting for the squiggles.                                            |
 | `\e`        | Normal         | Read the full error under the cursor.              | For messages too long to fit inline. `\ce` copies it to the clipboard.                           |
 | `\q`        | Normal         | Collect every problem in the file into a list.     | Then `:cnext` / `:cprev` to work through them. Better than `]d` for a long list.                 |
-| `\fm`       | Normal         | List the functions and classes in this file.       | Needs a language server. Without one, fzf-lua only prints "no client attached".                  |
+| `\fm`       | Normal         | Find methods: list this file's functions, classes. | Needs a language server. Without one, fzf-lua only prints "no client attached".                  |
 | `\gf`       | Normal, Visual | Reformat the file or the selection.                | conform runs the formatter for the filetype, else falls back to the language server.             |
 | `\co`       | Normal, Java   | Sort the imports and drop the unused ones.         | Java only.                                                                                       |
 | `\crv`      | Normal, Java   | Pull the expression under the cursor into a variable. | Java only. Put the cursor on the expression first.                                            |

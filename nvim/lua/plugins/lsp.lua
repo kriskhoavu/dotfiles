@@ -104,7 +104,7 @@ return {
 
             vim.keymap.set("n", "<leader>fm", function()
                 require("fzf-lua").lsp_document_symbols()
-            end, { desc = "List symbols in file" })
+            end, { desc = "Find methods in file" })
 
             vim.diagnostic.config({
                 virtual_text = { prefix = "●" },
