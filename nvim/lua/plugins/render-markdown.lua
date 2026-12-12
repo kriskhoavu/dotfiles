@@ -12,7 +12,6 @@ return {
         render_modes = { "n", "c", "t" },
         anti_conceal = { enabled = true },
         debounce = 100,
-        -- In MB; matches lua/core/bigfile.lua.
         max_file_size = 1.0,
 
         heading = {
@@ -59,7 +58,7 @@ return {
     config = function(_, opts)
         require("render-markdown").setup(opts)
 
-        -- \mt, not \mr: markdown-runner owns \mr in markdown buffers.
+        -- markdown-runner owns \mr.
         vim.keymap.set("n", "<leader>mt", "<cmd>RenderMarkdown toggle<cr>", {
             desc = "Toggle Render Markdown",
         })

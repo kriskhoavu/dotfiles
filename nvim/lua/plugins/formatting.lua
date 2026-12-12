@@ -17,7 +17,6 @@ return {
                 markdown = { "prettier" },
                 java = { "google-java-format" },
             },
-            -- format_on_save = { timeout_ms = 500, lsp_fallback = true }, -- uncomment to auto-format on save
         })
         vim.keymap.set({ "n", "v" }, "<leader>gf", function()
             require("conform").format({ async = true, lsp_fallback = true })

@@ -1,10 +1,6 @@
--- How keys behave inside :terminal buffers: Esc, the leader keys, and the
--- full-screen apps (vim, lazygit, fzf, claude...) that need them instead.
+-- Esc and leader keys in :terminal buffers.
 
--- Full-screen apps that read Esc and \ themselves. While one runs in the
--- foreground of a :terminal (vim in \9's float), those keys go to it, not to
--- this nvim: Esc here dropped to this nvim's normal mode, and the next
--- a / i / :qa landed in it.
+-- These apps read Esc and \ themselves, so those keys go to them.
 local TERM_APPS = {
     vi = true,
     vim = true,
@@ -23,8 +19,6 @@ local TERM_APPS = {
     copilot = true,
 }
 
--- The channel of the current terminal buffer when a TERM_APPS app is in its
--- foreground process group ("+" in ps's stat), else nil.
 local function term_app_channel()
     if vim.bo.buftype ~= "terminal" then
         return nil
@@ -56,7 +50,7 @@ local function leader_passthrough(keys, desc)
     end, { silent = true, desc = desc })
 
     vim.keymap.set("t", seq, function()
-        -- \9 stays here: it hides the float an app may be running in.
+        -- \9 stays here: it hides the float an app may run in.
         local chan = keys ~= "9" and term_app_channel()
         if chan then
             vim.api.nvim_chan_send(chan, vim.keycode(seq))
@@ -83,8 +77,6 @@ leader_passthrough("wr", "Resize mode passthrough")
 leader_passthrough("[", "Back to previous file passthrough")
 leader_passthrough("]", "Forward to next file passthrough")
 
--- Terminal mode: Esc exits to normal mode, or reaches a TERM_APPS app running
--- there. Ctrl-] always sends Esc to the app; Ctrl-\ Ctrl-n always exits.
 vim.keymap.set("t", "<Esc>", function()
     local chan = term_app_channel()
     if chan then
@@ -97,8 +89,6 @@ vim.keymap.set("t", "<C-]>", function()
     vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "n", false)
 end, { desc = "Send Esc to terminal app" })
 
--- Hide statusline for terminal buffers; split windows keep the winbar, which
--- ui/window-chrome.lua draws as the top border.
 local function style_terminal_window(win)
     if vim.bo[vim.api.nvim_win_get_buf(win)].buftype ~= "terminal" then
         return

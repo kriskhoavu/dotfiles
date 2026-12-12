@@ -13,8 +13,6 @@ local function find_shortcut_help()
     end
 end
 
--- <leader>?: SHORTCUTS.md in a tabbed float, one tab per "##" section (derived,
--- so a new section is a new tab), with the org git float's chips.
 local chips = require("ui.tmux-chips")
 local floats = require("ui.floats")
 
@@ -26,7 +24,6 @@ local SHORT_LABEL = {
     ["IdeaVim And IntelliJ"] = "IdeaVim",
 }
 
--- Text above the first "##" is kept as the first tab's intro, not dropped.
 local function parse_sections(path)
     local sections, preamble = {}, {}
 
@@ -45,8 +42,6 @@ local function parse_sections(path)
         end
     end
 
-    -- An intro, not part of the first section's body, where it read as belonging
-    -- to that heading.
     if sections[1] then
         sections[1].intro = preamble
     end
@@ -55,10 +50,8 @@ end
 
 local help = { win = -1, bufs = {}, current = 1, sections = nil }
 
--- Forward declared: the tab click handler and nav use it first.
 local help_show
 
--- Alt-h / Alt-l step sections, as in the org git float.
 local help_nav = {
     prev = function()
         help_show((help.current - 2) % #help.sections + 1)
@@ -71,7 +64,7 @@ local help_nav = {
     end,
 }
 
--- One buffer per section, so closing wipes them or they pile up.
+-- Wipe buffers or they pile up.
 local function help_close()
     if vim.api.nvim_win_is_valid(help.win) then
         vim.api.nvim_win_close(help.win, true)
@@ -97,7 +90,7 @@ local function help_render()
     for _, section in ipairs(help.sections) do
         tabs[#tabs + 1] = { label = section.label }
     end
-    -- Registered once: re-registering per redraw would leak a closer.
+    -- Once only: redraws would leak.
     help.close_x = help.close_x
         or floats.close_segment(function()
             return help.win
@@ -122,7 +115,6 @@ function help_show(idx)
         buf = vim.api.nvim_create_buf(false, true)
         help.bufs[idx] = buf
 
-        -- Heading restored for the markdown renderer; blank row separates it from the tabline.
         local lines = { "" }
         if section.intro then
             vim.list_extend(lines, section.intro)
@@ -144,14 +136,12 @@ function help_show(idx)
                 help_show(i)
             end, { buffer = buf, silent = true, desc = "Shortcut help: section " .. i })
         end
-        -- Tab / S-Tab as an alternative to the digits.
         vim.keymap.set("n", "<Tab>", function()
             help_show(help.current % #help.sections + 1)
         end, { buffer = buf, silent = true, desc = "Shortcut help: next section" })
         vim.keymap.set("n", "<S-Tab>", function()
             help_show((help.current - 2) % #help.sections + 1)
         end, { buffer = buf, silent = true, desc = "Shortcut help: previous section" })
-        -- h and l stay cursor motion; Alt-h / Alt-l step sections.
     end
 
     floats.attach(help.win, buf, { cursorline = true, label = "the shortcut help", nav = help_nav })
@@ -171,7 +161,6 @@ vim.api.nvim_create_user_command("ShortcutHelp", function()
         return
     end
 
-    -- Re-read on every open: the file is edited in this repo.
     help.sections = parse_sections(path)
     help.bufs = {}
     if #help.sections == 0 then
@@ -179,8 +168,7 @@ vim.api.nvim_create_user_command("ShortcutHelp", function()
         return
     end
 
-    -- nvim needs a buffer to open a window; help_show swaps in the real one, and
-    -- the placeholder is deleted below so it does not leak per open.
+    -- Delete the placeholder below, or it leaks on every open.
     local placeholder = vim.api.nvim_create_buf(false, true)
     local _
     _, help.win = floats.open({

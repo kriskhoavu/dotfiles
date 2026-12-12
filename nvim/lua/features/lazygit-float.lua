@@ -1,8 +1,7 @@
 -- \3: lazygit for the current repo in a float.
 local lg_state = { buf = -1, win = -1 }
 
--- Wipe the dead terminal buffer, else the next open reuses it and shows
--- "[Process exited 0]" instead of starting lazygit.
+-- Wipe the dead buffer, else the next open reuses it.
 local function reset_lazygit()
     if vim.api.nvim_win_is_valid(lg_state.win) then
         pcall(vim.api.nvim_win_hide, lg_state.win)
@@ -13,11 +12,8 @@ local function reset_lazygit()
     lg_state.buf, lg_state.win = -1, -1
 end
 
--- Called over RPC by scripts/lazygit-open.sh on lazygit's `e`. Hidden, not
--- closed, so the session survives and \3 brings it back where it was.
 function _G.LazygitOpenFile(path, line)
-    -- The RPC arrives mid-keystroke inside the terminal job: defer, so the shim
-    -- returns at once instead of blocking lazygit's UI.
+    -- Defer, so the shim returns and lazygit's UI does not block.
     vim.schedule(function()
         if vim.api.nvim_win_is_valid(lg_state.win) then
             vim.api.nvim_win_hide(lg_state.win)
@@ -27,7 +23,6 @@ function _G.LazygitOpenFile(path, line)
         require("features.lazygit-cmd").edit(path, line)
     end)
 
-    -- --remote-expr prints whatever this returns; keep lazygit's pane clean.
     return ""
 end
 
@@ -45,8 +40,6 @@ local function toggle_lazygit()
     })
     lg_state.buf, lg_state.win = buf, win
 
-    -- Registered once on the long-lived buffer, repainted on every open: the
-    -- winbar belongs to the window, which is new on each toggle.
     if not lg_state.paint then
         lg_state.paint = floats.close_button(
             function()
@@ -67,8 +60,6 @@ local function toggle_lazygit()
 
     if vim.bo[buf].buftype ~= "terminal" then
         require("features.lazygit-cmd").start({
-            -- Reads the state, not a captured handle: the float is recreated on
-            -- every toggle, so a captured one goes stale.
             on_exit = function()
                 vim.schedule(reset_lazygit)
             end,

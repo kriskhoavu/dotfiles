@@ -3,8 +3,6 @@ return {
     event = { "BufReadPost", "BufNewFile" },
     build = ":TSUpdate",
     config = function()
-        -- Building a parser shells out to the tree-sitter CLI in Mason's bin
-        -- directory. Put it on PATH here instead of loading Mason for every file.
         local mason_bin = vim.fn.stdpath("data") .. "/mason/bin"
         if not vim.env.PATH:find(mason_bin, 1, true) then
             vim.env.PATH = mason_bin .. ":" .. vim.env.PATH
@@ -13,9 +11,7 @@ return {
         local ts = require("nvim-treesitter")
         ts.setup()
 
-        -- main dropped the old option table: setup() understands only
-        -- install_dir, so ensure_installed/highlight/indent were ignored and no
-        -- parser installed. Request parsers explicitly, highlight per buffer.
+        -- main's setup() ignores ensure_installed and highlight. Do both here.
         local languages = {
             "bash",
             "groovy",
@@ -46,7 +42,6 @@ return {
                 if vim.b[args.buf].bigfile or not lang or not vim.tbl_contains(languages, lang) then
                     return
                 end
-                -- A parser still compiling in the background is not an error here.
                 if pcall(vim.treesitter.start, args.buf, lang) then
                     vim.bo[args.buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
                 end

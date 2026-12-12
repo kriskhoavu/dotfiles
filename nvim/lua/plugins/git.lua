@@ -1,13 +1,9 @@
--- init.lua loads features.gitsigns-diff at start: its autocmds also tidy up
--- after :Gitsigns diffthis.
 local gitsigns_diff = require("features.gitsigns-diff")
 
 local function close_diffview()
     vim.cmd("DiffviewClose")
 end
 
--- q/<esc> close from anywhere in the view, including the file tree panel, which
--- diffview leaves unbound by default.
 local function close_keys()
     return {
         { "n", "q", close_diffview, { desc = "Close Diffview" } },
@@ -15,9 +11,7 @@ local function close_keys()
     }
 end
 
--- File panel j/k: move, then show the diff of a file line at once (as Enter
--- does), keeping the cursor in the panel. Directory lines only get the cursor:
--- Enter on them folds, which j/k must not do.
+-- Skip directory lines: showing them folds, as Enter does.
 local function move_and_show(key)
     return function()
         vim.cmd("normal! " .. vim.v.count1 .. key)
@@ -41,21 +35,19 @@ return {
         "lewis6991/gitsigns.nvim",
         event = { "BufReadPre", "BufNewFile" },
         opts = {
-            -- Off by default: it runs git blame on the whole file per buffer and
-            -- again after each save, slow on Discovery's long history. \hB turns
-            -- it on, \hb blames one line.
+            -- Off: blame per buffer and per save is slow on long histories.
             current_line_blame = false,
             current_line_blame_opts = {
                 virt_text = true,
                 virt_text_pos = "eol",
-                -- Long enough that it does not flicker while j/k is held.
+                -- No flicker on held j/k.
                 delay = 300,
                 ignore_whitespace = false,
             },
             current_line_blame_formatter = "  <author>, <author_time:%R> - <summary>",
 
             on_attach = function(bufnr)
-                -- false skips the attach: see lua/core/bigfile.lua.
+                -- false skips attach.
                 if vim.b[bufnr].bigfile then
                     return false
                 end
@@ -64,7 +56,6 @@ return {
                     vim.keymap.set(mode, l, r, { buffer = bufnr, desc = desc })
                 end
 
-                -- navigation
                 map("n", "]h", function()
                     gs.nav_hunk("next")
                 end, "Next hunk")
@@ -72,7 +63,6 @@ return {
                     gs.nav_hunk("prev")
                 end, "Prev hunk")
 
-                -- Actions (hunk)
                 map("n", "<leader>hs", gs.stage_hunk, "Stage hunk")
                 map("n", "<leader>hr", gs.reset_hunk, "Reset hunk")
 
@@ -83,18 +73,15 @@ return {
                     gs.reset_hunk({ vim.fn.line("."), vim.fn.line("v") })
                 end, "Reset hunk (visual)")
 
-                -- Actions (buffer)
                 map("n", "<leader>hS", gs.stage_buffer, "Stage buffer")
                 map("n", "<leader>hR", gs.reset_buffer, "Reset buffer")
                 map("n", "<leader>hu", gs.undo_stage_hunk, "Undo stage hunk")
 
-                -- Blame
                 map("n", "<leader>hb", function()
                     gs.blame_line({ full = true })
                 end, "Blame line (full)")
                 map("n", "<leader>hB", gs.toggle_current_line_blame, "Toggle line blame")
 
-                -- Diff / Preview
                 map("n", "<leader>hp", gs.preview_hunk, "Preview hunk")
                 map("n", "<leader>hd", function()
                     gitsigns_diff.toggle()
@@ -102,7 +89,6 @@ return {
                 map("n", "<leader>hD", function()
                     gitsigns_diff.toggle("~")
                 end, "Toggle diff this ~ (against last commit)")
-                -- text object
                 map({ "o", "x" }, "ih", ":<C-U>Gitsigns select_hunk<CR>", "Select hunk")
             end,
         },
@@ -112,8 +98,7 @@ return {
         config = function(_, opts)
             require("diffview").setup(opts)
 
-            -- Diffview's left pane is a blob with no path, so LSPs cannot
-            -- resolve the project and flood it. Mute until the view closes.
+            -- The left pane has no path, so LSPs flood it. Mute until close.
             local diagnostics_were_enabled = true
             vim.api.nvim_create_autocmd("User", {
                 group = vim.api.nvim_create_augroup("DiffviewQuietDiagnostics", { clear = true }),
@@ -135,7 +120,6 @@ return {
                 file_history_panel = close_keys(),
             },
         },
-        -- <leader>2: Toggle Git (Diffview)
         keys = {
             {
                 "<leader>2",
@@ -156,7 +140,6 @@ return {
                 end,
                 desc = "File history",
             },
-            -- Open current file and close DiffView (like VSCode's git.openFile)
             {
                 "<leader><Down>",
                 function()

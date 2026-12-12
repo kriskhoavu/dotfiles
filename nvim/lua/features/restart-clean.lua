@@ -1,9 +1,5 @@
--- Make ":restart" start clean instead of restoring the session.
---
--- 0.12's :restart uses mksession! with no pre-save hook, so auto-session never
--- closes Neo-tree, and the restored Neo-tree buffer dies on "E95: Buffer with
--- this name already exists". It is named mid-script, so post-cleanup cannot
--- catch it: tidy on the way out, rebuild on the way in.
+-- Make :restart start clean.
+-- :restart has no pre-save hook, so a saved Neo-tree fails with E95.
 
 local term_env = require("util.term-env")
 
@@ -21,8 +17,6 @@ local function wipe_all_buffers()
     end
 end
 
--- Turn the empty buffer left after the wipe into a focused terminal, as on a
--- normal start.
 local function open_workspace()
     vim.cmd("silent! only")
     term_env.without_tmux(function()
@@ -30,11 +24,9 @@ local function open_workspace()
     end)
     vim.cmd("stopinsert")
 
-    -- "show" opens the tree without taking the focus off the terminal.
     pcall(vim.cmd, "Neotree show")
 end
 
--- Runs in the instance being replaced, before :restart writes its session.
 function M.restart()
     if package.loaded["neo-tree"] then
         pcall(vim.cmd, "Neotree close")
@@ -44,8 +36,7 @@ function M.restart()
     vim.cmd("restart")
 end
 
--- A lowercase builtin cannot be shadowed by a user command, so use an
--- abbreviation that only fires on a bare ":restart".
+-- Builtins cannot be shadowed, so abbreviate a bare :restart.
 vim.cmd([[
   cnoreabbrev <expr> restart
     \ (getcmdtype() ==# ':' && getcmdline() ==# 'restart')
@@ -53,10 +44,8 @@ vim.cmd([[
     \ : 'restart'
 ]])
 
--- Incoming side: auto-session still restores on VimEnter, so clear that too.
 if vim.v.startreason == "restart" then
-    -- :restart re-execs the original argv, so a named file reopens while the old
-    -- process holds its swapfile. Silence that false alarm for the handover.
+    -- The old process still holds the swapfile. Hide that false alarm.
     local shortmess = vim.o.shortmess
     vim.opt.shortmess:append("A")
 

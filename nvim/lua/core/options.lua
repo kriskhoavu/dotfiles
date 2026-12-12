@@ -1,6 +1,6 @@
--- Editor options and the highlights they rely on.
-vim.opt.updatetime = 300 -- Faster CursorHold, gitsigns, and swap writes
-vim.opt.timeoutlen = 300 -- Faster key sequence completion (leader mappings)
+-- Editor options and their highlights.
+vim.opt.updatetime = 300
+vim.opt.timeoutlen = 300
 
 vim.filetype.add({
     extension = {
@@ -9,27 +9,24 @@ vim.filetype.add({
     },
 })
 
-vim.opt.expandtab = true -- Insert spaces instead of tabs
-vim.opt.tabstop = 4 -- A <Tab> counts for 4 spaces (display width)
-vim.opt.shiftwidth = 4 -- Indent size for >>, <<, autoindent
-vim.opt.softtabstop = 4 -- <Tab>/<BS> in insert uses 4 spaces
+vim.opt.expandtab = true
+vim.opt.tabstop = 4
+vim.opt.shiftwidth = 4
+vim.opt.softtabstop = 4
 vim.opt.scrolloff = 5
 vim.opt.sidescrolloff = 5
 
-vim.opt.number = true -- Show absolute line numbers
-vim.opt.cursorline = true -- Highlight the current line
-vim.opt.relativenumber = true -- Show relative line numbers (great for j/k motions)
+vim.opt.number = true
+vim.opt.cursorline = true
+vim.opt.relativenumber = true
 
--- Highlight the cursor's line number, not the whole row: the row repaints full
--- width on every j, 2475 bytes per keystroke against 1653 here. "both" restores
--- it.
+-- Number only: a full cursorline repaints the whole row on every j.
 vim.opt.cursorlineopt = "number"
 
-vim.opt.wrap = true -- Wrap long lines
-vim.opt.linebreak = true -- Wrap at word boundaries (nicer wrapping)
-vim.opt.selectmode = "" -- Avoid sticky Select mode from mouse/shift-selection
-vim.opt.keymodel = "" -- Keep selection behavior predictable
+vim.opt.wrap = true
+vim.opt.linebreak = true
+vim.opt.selectmode = "" -- No sticky Select mode after mouse or shift
+vim.opt.keymodel = ""
 
--- Highlights
-vim.api.nvim_set_hl(0, "LineNrAbove", { fg = "white" }) -- Line numbers above cursor
-vim.api.nvim_set_hl(0, "LineNrBelow", { fg = require("ui.theme-mode").colors.linenr_below }) -- Line numbers below cursor
+vim.api.nvim_set_hl(0, "LineNrAbove", { fg = "white" })
+vim.api.nvim_set_hl(0, "LineNrBelow", { fg = require("ui.theme-mode").colors.linenr_below })

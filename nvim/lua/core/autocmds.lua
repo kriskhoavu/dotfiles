@@ -1,8 +1,4 @@
--- Editor-wide autocmds: reload, auto-save, and :help in a float.
-
--- Auto-reload files changed outside of Neovim (autoread is on by default).
 -- checktime raises E11 in the command-line window.
--- FocusGained covers edits made in another tmux pane (focus-events is on).
 vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter" }, {
     callback = function()
         if vim.fn.getcmdwintype() == "" then
@@ -11,10 +7,7 @@ vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter" }, {
     end,
 })
 
--- Auto-save. Leaving a buffer writes only that buffer, and only if it changed:
--- :wall wrote every modified buffer, and each write starts a jdtls build and a
--- Neo-tree git status on Discovery. Losing focus still writes them all.
--- BufLeave stays so lazygit (\3) and Diffview see the edit just made.
+-- Write only this buffer: each write starts a jdtls build.
 vim.api.nvim_create_autocmd("BufLeave", {
     callback = function(args)
         local bo = vim.bo[args.buf]
@@ -33,7 +26,6 @@ vim.api.nvim_create_autocmd("BufLeave", {
 })
 vim.api.nvim_create_autocmd("FocusLost", { command = "silent! wall" })
 
--- :help in a non-modal float, not a split.
 vim.api.nvim_create_autocmd("FileType", {
     pattern = "help",
     callback = function()

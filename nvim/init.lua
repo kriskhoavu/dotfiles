@@ -1,4 +1,4 @@
-vim.loader.enable() -- Faster Lua module loading (Neovim 0.9.1+)
+vim.loader.enable()
 
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
 if not vim.uv.fs_stat(lazypath) then
@@ -16,8 +16,7 @@ if not vim.uv.fs_stat(lazypath) then
 end
 vim.opt.rtp:prepend(lazypath)
 
--- Order matters where two modules map the same key: core/terminal-mode.lua's
--- leader passthrough comes before the features that take over \3, \4 and \9.
+-- Order matters: terminal-mode's leader passthrough loads before features.
 require("core.bigfile")
 require("core.options")
 require("core.keymaps")
@@ -48,5 +47,4 @@ require("lazy").setup({
     },
 })
 
--- Set Theme
 vim.cmd.colorscheme("onedark")

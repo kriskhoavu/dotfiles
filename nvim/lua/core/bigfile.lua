@@ -1,8 +1,3 @@
--- Files over BIGFILE_BYTES (generated JSON, logs, bundles) open plain: no
--- syntax, Treesitter, completion, git signs or markdown rendering. Each of
--- those walks the whole file and made such buffers crawl. LSP still attaches.
--- The other plugins check vim.b.bigfile.
-
 local BIGFILE_BYTES = 1024 * 1024
 
 local group = vim.api.nvim_create_augroup("BigFile", { clear = true })
@@ -26,7 +21,7 @@ vim.api.nvim_create_autocmd("FileType", {
         end
         vim.wo.foldmethod = "manual"
         vim.wo.spell = false
-        -- Deferred: the filetype's own syntax load runs after this autocmd.
+        -- Defer: the filetype's own syntax load runs after this autocmd.
         vim.schedule(function()
             if not vim.api.nvim_buf_is_valid(buf) then
                 return

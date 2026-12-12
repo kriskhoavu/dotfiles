@@ -1,13 +1,10 @@
--- \hd / \hD open a read-only `gitsigns://` revision buffer beside the file.
--- Getting out is the awkward part, so the teardown lives here: the revision
--- pane gets q/<esc>, and a bare `:q` from either pane is caught too.
+-- \hd / \hD: gitsigns revision diff beside the file, and its teardown.
 
 local function is_revision_buf(buf)
     return vim.api.nvim_buf_get_name(buf):match("^gitsigns://") ~= nil
 end
 
--- Matched by name, not by 'diff': gitsigns clears that on some teardown paths,
--- and a pane left by `:q` would then be invisible here.
+-- Match by name, not 'diff': gitsigns clears 'diff' on some teardowns.
 local function revision_windows(tab)
     local revision = {}
     for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
@@ -18,13 +15,8 @@ local function revision_windows(tab)
     return revision
 end
 
--- The buffer each diff was opened from, per tab, so the file can be restored
--- when `:q` has already taken its window away.
 local diff_origin = {}
 
--- Matched against the remembered buffer, not every window with 'diff', so an
--- unrelated diff in the same tab stays out of the teardown. With nothing to
--- match (`:Gitsigns diffthis`), clearing them all still beats leaving 'diff'.
 local function origin_windows(tab)
     local origin = diff_origin[tab]
     local known = origin ~= nil and vim.api.nvim_buf_is_valid(origin)
@@ -48,8 +40,6 @@ local function close_gitsigns_diff_view()
     end
     local file = origin_windows(tab)
 
-    -- 'diff' is a window option, so clear it while the windows exist. Only
-    -- this view's panes, which `diffoff!` would not respect.
     for _, group in ipairs({ revision, file }) do
         for _, win in ipairs(group) do
             if vim.api.nvim_win_is_valid(win) then
@@ -60,8 +50,7 @@ local function close_gitsigns_diff_view()
         end
     end
 
-    -- `:q` in the file pane leaves the revision blob alone on screen -- an
-    -- `acwrite` view of the index where `:w` stages lines. Put the file back.
+    -- Restore the file: the lone revision blob is an index view where :w stages.
     if #file == 0 then
         local keep = table.remove(revision, 1)
         local origin = diff_origin[tab]
@@ -81,8 +70,7 @@ local function close_gitsigns_diff_view()
     diff_origin[tab] = nil
 end
 
--- Keyed off an open revision pane, not `vim.wo.diff`: gitsigns resets that when
--- the buffer hides, so a toggle trusting it stacks a pane on every press.
+-- Not vim.wo.diff: gitsigns resets it on hide, so panes would stack.
 local function toggle_gitsigns_diff(base)
     if #revision_windows(0) > 0 then
         close_gitsigns_diff_view()
@@ -95,8 +83,7 @@ end
 
 local gitsigns_diff_group = vim.api.nvim_create_augroup("GitsignsDiffViewClose", { clear = true })
 
--- gitsigns builds the revision buffer asynchronously, so bind the exit keys
--- when the window appears -- after `diffthis` returns is too early.
+-- gitsigns builds the buffer async, so bind keys on BufWinEnter.
 vim.api.nvim_create_autocmd("BufWinEnter", {
     group = gitsigns_diff_group,
     pattern = "gitsigns://*",
@@ -110,8 +97,6 @@ vim.api.nvim_create_autocmd("BufWinEnter", {
     end,
 })
 
--- Safety net for `:q`, `:close` and friends in the file pane, which would
--- otherwise dump the user into the revision blob with the file nowhere in sight.
 vim.api.nvim_create_autocmd("WinClosed", {
     group = gitsigns_diff_group,
     callback = function(args)
@@ -125,7 +110,7 @@ vim.api.nvim_create_autocmd("WinClosed", {
         if not ok or not in_diff then
             return
         end
-        -- The window is still listed during WinClosed, so decide once it is gone.
+        -- WinClosed still lists the window.
         vim.schedule(function()
             local tab = vim.api.nvim_get_current_tabpage()
             if #revision_windows(tab) > 0 and #origin_windows(tab) == 0 then

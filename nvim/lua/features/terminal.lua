@@ -25,15 +25,11 @@ local function toggle_term()
     end
 
     if vim.bo[state.buf].buftype ~= "terminal" then
-        -- :terminal replaces the window's buffer rather than converting it, so
-        -- the scratch buffer and everything attached to it is thrown away.
-        -- Re-read and guard the real one, or Ctrl-hjkl walks out of the float.
+        -- :terminal swaps in a new buffer, so guard that one, not the scratch.
         term_env.without_tmux(vim.cmd.terminal)
         state.buf = api.nvim_get_current_buf()
-        vim.bo[state.buf].buflisted = false -- prevent it from appearing in bufferline
+        vim.bo[state.buf].buflisted = false
         floats.make_modal(state.buf, "the floating terminal")
-        -- Hide rather than close: \9 is a toggle, and the shell inside it keeps
-        -- its history, its cwd and whatever is running.
         state.paint = floats.close_button(
             function()
                 return state.win
@@ -50,29 +46,21 @@ local function toggle_term()
         )
     end
 
-    -- Ensure the terminal starts in insert mode
     vim.cmd.startinsert()
 end
 
 api.nvim_create_user_command("FloatingTerminal", toggle_term, {})
--- <leader>9: Toggle Terminal (floating)
 vim.keymap.set({ "n", "t" }, "<leader>9", toggle_term, { desc = "Toggle floating terminal" })
 
--- <leader>tt: Open a real terminal as a bufferline tab. From Neo-tree it
--- starts in the folder under the cursor.
 vim.keymap.set("n", "<leader>tt", function()
-    -- Read it before the window changes.
     local dir = require("util.neo-tree-node").dir()
 
-    -- "enew" replaces the current window's buffer, so from Neo-tree it hands
-    -- the sidebar to the terminal. Pick an editing window up front, splitting
-    -- one off if there is none.
+    -- "enew" would take over the Neo-tree window, so move to an editor first.
     require("util.edit-windows").focus({ split = true })
 
     vim.cmd("enew")
     if dir then
-        -- jobstart takes the cwd per job. :lcd would stick to the window and
-        -- end up in the saved session.
+        -- Not :lcd, which would leak into the saved session.
         fn.jobstart(vim.o.shell, { term = true, cwd = dir, env = term_env.job_env })
     else
         term_env.without_tmux(function()

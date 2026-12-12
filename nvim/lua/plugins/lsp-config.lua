@@ -1,7 +1,6 @@
 return {
     {
         "williamboman/mason.nvim",
-        -- Loads on demand (:Mason) or as a dep of mason-lspconfig
         cmd = { "Mason", "MasonInstall", "MasonUninstall", "MasonUpdate", "MasonLog" },
         config = function()
             require("mason").setup({
@@ -19,25 +18,23 @@ return {
     },
     {
         "williamboman/mason-lspconfig.nvim",
-        lazy = true, -- loads only as a dep of nvim-lspconfig
+        lazy = true,
         dependencies = { "williamboman/mason.nvim" },
         config = function()
             require("mason-lspconfig").setup({
                 ensure_installed = { "lua_ls", "ts_ls", "eslint", "yamlls", "bashls", "helm_ls", "jdtls" },
-                -- nvim-jdtls starts jdtls (lsp-jdtls.lua). Left enabled here, a second,
-                -- untuned jdtls started for Java files outside a project and outlived nvim.
+                -- nvim-jdtls starts jdtls. A second one from here outlived nvim.
                 automatic_enable = { exclude = { "jdtls" } },
             })
         end,
     },
     {
         "neovim/nvim-lspconfig",
-        -- BufReadPre fires before FileType detection, so vim.lsp.enable() autocmds
-        -- are in place before LSP needs to attach for the first opened file
+        -- BufReadPre: enable() autocmds exist before the first FileType.
         event = { "BufReadPre", "BufNewFile" },
         dependencies = {
             "williamboman/mason-lspconfig.nvim",
-            "saghen/blink.cmp", -- must be loaded before lsp capabilities are built
+            "saghen/blink.cmp", -- before capabilities
         },
         config = function()
             local capabilities = require("blink.cmp").get_lsp_capabilities()
@@ -49,7 +46,6 @@ return {
                 })
             end
 
-            -- Lua LSP's special config
             vim.lsp.config("lua_ls", {
                 cmd = { "lua-language-server" },
                 capabilities = capabilities,
@@ -65,14 +61,8 @@ return {
                 },
             })
 
-            -- Enable LSP servers
             vim.lsp.enable({ "lua_ls", "ts_ls", "eslint", "yamlls", "bashls", "helm_ls" }, true)
 
-            -- The pickers that can return many results go through fzf-lua, which
-            -- shows each hit in its file beside the list -- reading a reference
-            -- no longer means opening it and coming back. Falls back to the
-            -- builtin, which fills the quickfix list, if fzf-lua is missing.
-            -- jump1 skips the picker when there is only one hit.
             local function lsp_list(picker, builtin)
                 return function()
                     local ok, fzf = pcall(require, "fzf-lua")
@@ -84,7 +74,6 @@ return {
                 end
             end
 
-            -- LSP Keymaps
             vim.keymap.set("n", "K", vim.lsp.buf.hover, { desc = "Hover documentation" })
             vim.keymap.set(
                 "n",
@@ -99,7 +88,6 @@ return {
             vim.keymap.set({ "n", "v" }, "<leader>ca", vim.lsp.buf.code_action, { desc = "Code action" })
             vim.keymap.set("n", "gs", vim.lsp.buf.signature_help, { desc = "Signature help" })
 
-            -- Diagnostic Keymaps
             vim.keymap.set("n", "[d", function()
                 vim.diagnostic.jump({ count = -1 })
             end, { desc = "Previous diagnostic" })
@@ -123,7 +111,6 @@ return {
                 require("fzf-lua").lsp_document_symbols({ symbols = symbols })
             end, { desc = "Find functions/classes in file" })
 
-            -- Diagnostic UI config
             vim.diagnostic.config({
                 virtual_text = { prefix = "●" },
                 signs = true,

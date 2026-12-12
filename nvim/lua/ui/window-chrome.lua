@@ -1,4 +1,4 @@
--- Window/title behaviors
+-- Window titles and active-window borders.
 local api = vim.api
 local fn = vim.fn
 local gmatch = string.gmatch
@@ -19,10 +19,7 @@ local last_tmux_title = nil
 local has_tmux = vim.env.TMUX and vim.env.TMUX_PANE and fn.executable("tmux") == 1
 local rename_seq = 0
 
--- Renames this pane's tmux window after the buffer, off the main loop: two
--- blocking tmux calls cost ~30ms per buffer switch. Windows named by hand
--- carry @manual_name (prefix+C / prefix+, in tmux/.tmux.conf) and are left
--- alone. The sequence number drops a rename overtaken by a newer switch.
+-- Async: two blocking tmux calls cost ~30ms per buffer switch.
 local function rename_tmux_window(title)
     rename_seq = rename_seq + 1
     local seq, pane = rename_seq, vim.env.TMUX_PANE
@@ -85,7 +82,6 @@ local TOP_BORDER = "%="
 
 local function set_top_border(win)
     local winbar = vim.wo[win].winbar
-    -- Leave a winbar some other feature drew.
     if winbar ~= "" and winbar ~= TOP_BORDER then
         return
     end
@@ -116,7 +112,6 @@ local function apply_window_winhighlight(win, border_hl, is_active)
     parts[#parts + 1] = "WinSeparator:" .. border_hl
     parts[#parts + 1] = "VertSplit:" .. border_hl
 
-    -- Top (winbar) and bottom (statusline) edges, on the window's own ground.
     local edge_hl = is_active and "ActiveWindowWinBar" or "InactiveWindowWinBar"
     parts[#parts + 1] = "WinBar:" .. edge_hl
     parts[#parts + 1] = "WinBarNC:" .. edge_hl
@@ -133,7 +128,6 @@ local function apply_window_winhighlight(win, border_hl, is_active)
         parts[#parts + 1] = "LineNr:ActiveWindowLineNr"
         parts[#parts + 1] = "CursorLineNr:ActiveWindowCursorLineNr"
     else
-        -- The statusline and cursor row too, or they stay lighter than the rest.
         parts[#parts + 1] = "CursorLine:InactiveWindowCursorLine"
         parts[#parts + 1] = "StatusLine:InactiveWindowStatusLine"
         parts[#parts + 1] = "StatusLineNC:InactiveWindowStatusLine"
@@ -146,7 +140,7 @@ local function apply_window_winhighlight(win, border_hl, is_active)
     end
 
     if is_neotree and is_active then
-        parts[#parts + 1] = "CursorLine:NeoTreeCursorLine" -- managed, so restore Neo-tree's own
+        parts[#parts + 1] = "CursorLine:NeoTreeCursorLine"
     end
     if is_neotree then
         local prefix = is_active and "Active" or "Inactive"
@@ -183,7 +177,6 @@ local function refresh_window_borders()
                 local row, col = unpack(api.nvim_win_get_position(win))
                 local width = api.nvim_win_get_width(win)
                 local height = api.nvim_win_get_height(win)
-                -- The separator column sits between the two windows.
                 local separator_col = col + width
                 local overlaps_vertically = row < (crow + cheight) and crow < (row + height)
 
@@ -194,7 +187,6 @@ local function refresh_window_borders()
         end
     end
 
-    -- bufferline's "File Explorer" header sits outside every window; follow the tree.
     local tree_hl = vim.bo[api.nvim_win_get_buf(current)].filetype == "neo-tree" and "ActiveNeoTreeHeader"
         or "InactiveNeoTreeHeader"
     if api.nvim_get_hl(0, { name = "NeoTreeHeader" }).link ~= tree_hl then
@@ -213,8 +205,6 @@ local function refresh_window_borders()
 end
 
 local function set_window_border_highlights()
-    -- A muted surface for the focused window, one step off the editor ground.
-    -- Per appearance: see lua/ui/theme-mode.lua.
     local c = require("ui.theme-mode").colors
     local active_background = c.active_bg
     local inactive_background = c.inactive_bg
@@ -260,14 +250,13 @@ local function set_window_border_highlights()
         fg = c.inactive_linenr,
         bg = inactive_background,
     })
-    -- Set, not copied from StatusLineNC: the copy picked up the active bar's white.
+    -- Not copied from StatusLineNC: that picked up the active bar's white.
     api.nvim_set_hl(0, "InactiveWindowStatusLine", {
         fg = require("ui.theme-mode").is_light and c.ink or c.active_linenr,
         bg = inactive_background,
     })
     copy_highlight_with_background("ActiveWindowBorder", "ActiveWindowWinBar", active_background)
     copy_highlight_with_background("InactiveWindowBorder", "InactiveWindowWinBar", inactive_background)
-    -- A step under the inactive ground: the row stays findable without glowing.
     api.nvim_set_hl(0, "InactiveWindowCursorLine", { bg = c.inactive_cursorline or inactive_background })
     copy_highlight_with_background("Directory", "ActiveNeoTreeHeader", active_background)
     copy_highlight_with_background("Directory", "InactiveNeoTreeHeader", inactive_background)
@@ -294,7 +283,7 @@ api.nvim_create_autocmd({ "VimEnter", "BufWinEnter", "WinEnter", "WinLeave", "Ta
     callback = refresh_window_borders,
 })
 
--- Neo-tree rewrites its window's 'winhighlight' on BufEnter; reapply after it.
+-- Neo-tree rewrites its winhighlight on BufEnter, so reapply after it.
 api.nvim_create_autocmd("BufEnter", {
     group = border_group,
     callback = function()

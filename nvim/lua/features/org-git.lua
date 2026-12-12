@@ -1,9 +1,5 @@
--- <leader>4: one lazygit tab per repo under a root, plus an overview tab (0).
--- lazygit is one repo per process, so nvim draws the tabline and swaps one
--- lazygit terminal per repo into a single float. Git actions are lazygit's.
---
--- Discovery must match tmux/scripts/tmux-org-tabs.sh: <root>/*/.git exists,
--- one level down, so worktrees and submodules count.
+-- <leader>4: one lazygit tab per repo under a root, plus an overview tab.
+-- Discovery must match tmux/scripts/tmux-org-tabs.sh.
 
 local lazygit = require("features.lazygit-cmd")
 local chips = require("ui.tmux-chips")
@@ -14,23 +10,21 @@ local M = {}
 local state = {
     win = -1,
     root = nil,
-    repos = {}, -- { { name = , path = } } in tab order, tab 1 onward
-    bufs = {}, -- repo path -> terminal buffer running its lazygit
+    repos = {},
+    bufs = {},
     overview = -1,
-    current = 0, -- 0 = overview, n = state.repos[n]
-    pinned = false, -- true once :OrgGit was given a root, which then sticks
-    status = {}, -- repo path -> { branch, dirty, ahead, behind, subject }
+    current = 0,
+    pinned = false,
+    status = {},
 }
 
 local ns = vim.api.nvim_create_namespace("OrgGit")
 
--- Forward declared: the winbar close button and tab nav use them first.
 local hide
 local settle_terminal_view
 local row_to_repo, repo_to_row = {}, {}
 
--- Alt-h / Alt-l wrap through the overview. Passed to ui/floats.lua, which
--- would otherwise kill those keys.
+-- ui/floats.lua kills Alt-h/l unless given nav.
 local nav = {
     prev = function()
         M.show(state.current <= 0 and #state.repos or state.current - 1)
@@ -38,19 +32,15 @@ local nav = {
     next = function()
         M.show(state.current >= #state.repos and 0 or state.current + 1)
     end,
-    -- Chip digit = key digit; 0 is the overview.
     jump = function(n)
         M.show(n)
     end,
 }
 
--- Highlights ------------------------------------------------------------------
-
--- Chip colours come from tmux-chips; only the table's own are here.
 local function set_highlights()
     local c = chips.colors()
     local hls = {
-        -- Gold, not red: dirty is normal, not an error. Both 5:1+ on the name block.
+        -- Gold, not red: dirty is not an error.
         OrgGitChipDirty = { fg = c.gold, bg = c.name_bg, bold = true },
         OrgGitChipSync = { fg = c.teal, bg = c.name_bg, bold = true },
 
@@ -75,14 +65,11 @@ end
 set_highlights()
 vim.api.nvim_create_autocmd("ColorScheme", { callback = set_highlights, desc = "Org git highlights" })
 
--- Discovery ------------------------------------------------------------------
-
--- include_root also lists the root when it is a repo. Off for resolve_root,
--- which would otherwise say any repo holds repos.
+-- include_root is off for resolve_root, else every repo is an org.
 local function discover(root, include_root)
     local repos = {}
     for name, kind in vim.fs.dir(root) do
-        -- A symlinked repo checkout reports as "link", so both kinds are walked.
+        -- Symlinked repos report as "link".
         if kind == "directory" or kind == "link" then
             local path = vim.fs.joinpath(root, name)
             if vim.uv.fs_stat(vim.fs.joinpath(path, ".git")) then
@@ -99,8 +86,7 @@ local function discover(root, include_root)
     return repos
 end
 
--- The org root is the current repo's parent, unless the cwd already holds
--- repos: a root can be a repo, and walking up would find the wrong siblings.
+-- Check cwd first: a root can itself be a repo.
 local function resolve_root()
     local cwd = vim.uv.cwd()
     if #discover(cwd) > 0 then
@@ -116,10 +102,6 @@ local function resolve_root()
     return cwd
 end
 
--- Status ---------------------------------------------------------------------
-
--- porcelain=v2, one pass per repo: headers carry branch and ahead/behind, and
--- each entry line is a dirty path (1/2 tracked, u unmerged, ? untracked).
 local function parse_status(out)
     local info = { branch = "?", dirty = 0, ahead = 0, behind = 0 }
     for line in vim.gsplit(out, "\n", { trimempty = true }) do
@@ -136,7 +118,6 @@ local function parse_status(out)
     return info
 end
 
--- On open, tab switch and `r`; not polled.
 local function refresh_status(done)
     if #state.repos == 0 then
         if done then
@@ -160,8 +141,7 @@ local function refresh_status(done)
     for _, repo in ipairs(state.repos) do
         state.status[repo.path] = state.status[repo.path] or {}
 
-        -- --no-optional-locks so a status refresh never fights a build or a
-        -- lazygit in the same repo for the index lock.
+        -- Never fight a build or lazygit for the index lock.
         vim.system(
             { "git", "--no-optional-locks", "-C", repo.path, "status", "--porcelain=v2", "--branch" },
             { text = true },
@@ -185,9 +165,6 @@ local function refresh_status(done)
     end
 end
 
--- Rendering ------------------------------------------------------------------
-
--- Drawn inside the chip's name block, so badges need its background too.
 local function badge(info)
     if not info then
         return ""
@@ -208,8 +185,7 @@ local function badge(info)
     return out
 end
 
--- The tabline lives in the winbar: lazygit owns the terminal grid, so that row
--- is the only one nvim still controls. Renders even with style="minimal".
+-- Tabline in the winbar: lazygit owns every other row.
 local function render_winbar()
     if not vim.api.nvim_win_is_valid(state.win) then
         return
@@ -220,7 +196,6 @@ local function render_winbar()
         tabs[#tabs + 1] = { label = repo.name, suffix = badge(state.status[repo.path]) }
     end
 
-    -- Registered once: re-registering per redraw would leak a closer.
     state.close_x = state.close_x
         or floats.close_segment(
             function()
@@ -228,24 +203,22 @@ local function render_winbar()
             end,
             nil,
             {
-                -- Hide, not close: every repo's lazygit keeps running.
+                -- Hide keeps lazygit alive.
                 on_close = function()
                     hide()
                 end,
             }
         )
 
-    -- first_index 0: overview is chip 0, repo n is chip n and click arg n.
     vim.wo[state.win].winbar = chips.tabline(tabs, state.current + 1, 0, "OrgGitTabClick") .. state.close_x
 end
 
--- %-Ns pads by bytes; badge glyphs are 3 bytes but 1 cell.
+-- Not %-Ns: it pads by bytes.
 local function pad(text, width)
     local fill = width - vim.fn.strdisplaywidth(text)
     return text .. string.rep(" ", math.max(0, fill))
 end
 
--- Cut to width with an ellipsis; pad() only adds.
 local function fit(text, width)
     if vim.fn.strdisplaywidth(text) <= width then
         return text
@@ -264,7 +237,6 @@ local function render_overview()
     end
     width = math.max(width, 4) + 2
 
-    -- 14 to 32 as needed: fits feature/<ticket>-<slug> without wasting the row.
     local branch_w = 0
     for _, repo in ipairs(state.repos) do
         local info = state.status[repo.path] or {}
@@ -272,7 +244,6 @@ local function render_overview()
     end
     branch_w = math.min(math.max(branch_w + 2, 14), 32)
 
-    -- Org-wide totals: the one number no per-repo tool shows.
     local total_dirty, total_ahead, repos_dirty = 0, 0, 0
     for _, repo in ipairs(state.repos) do
         local info = state.status[repo.path] or {}
@@ -304,7 +275,6 @@ local function render_overview()
         .. "last commit"
     local rule = "  " .. string.rep("\u{2500}", math.max(20, vim.fn.strdisplaywidth(columns) - 2))
 
-    -- Leading blank line, or the header reads as a second tabline row.
     local lines = { "", header .. summary, "", columns, rule }
     local marks = {}
     row_to_repo, repo_to_row = {}, {}
@@ -320,7 +290,6 @@ local function render_overview()
 
     for i, repo in ipairs(state.repos) do
         local info = state.status[repo.path] or {}
-        -- Space after the dot, as in the chips.
         local dirty = (info.dirty or 0) > 0 and ("\u{25cf} " .. info.dirty) or "clean"
         local sync = ""
         if (info.ahead or 0) > 0 then
@@ -330,14 +299,12 @@ local function render_overview()
             sync = sync .. (sync ~= "" and " " or "") .. "\u{2193} " .. info.behind
         end
 
-        -- Em dash for a branch with no commits; a blank looks unfinished.
         local subject = info.subject
         if not subject or subject == "" then
             subject = "—"
         end
 
-        -- Truncate: the overview inherits 'wrap', and a wrapped subject breaks the
-        -- cursor-to-repo mapping.
+        -- Truncate: a wrapped subject breaks the row-to-repo map.
         local used = 2 + 4 + width + branch_w + 9 + 7
         local room = math.max(12, vim.api.nvim_win_get_width(state.win) - used - 2)
         if vim.fn.strdisplaywidth(subject) > room then
@@ -356,10 +323,10 @@ local function render_overview()
         }
         local line = table.concat(cells)
         lines[#lines + 1] = line
-        row_to_repo[#lines] = i -- 1-based buffer row
+        row_to_repo[#lines] = i
         repo_to_row[i] = #lines
 
-        -- Byte offsets, not display columns: the badges are multi-byte.
+        -- Byte offsets, not cells.
         local row = #lines - 1
         local at = 0
         local offsets = {}
@@ -400,8 +367,6 @@ local function render_overview()
     end
 end
 
--- Window ---------------------------------------------------------------------
-
 function hide()
     if vim.api.nvim_win_is_valid(state.win) then
         pcall(vim.api.nvim_win_hide, state.win)
@@ -409,10 +374,8 @@ function hide()
     state.win = -1
 end
 
--- Called over RPC by scripts/lazygit-open.sh on lazygit's `e`. Hidden, not
--- closed, so every repo's lazygit survives and \4 brings the set back.
 function _G.OrgGitOpenFile(path, line)
-    -- Deferred: the RPC arrives mid-keystroke inside the terminal job.
+    -- Defer: RPC arrives mid-keystroke.
     vim.schedule(function()
         hide()
         lazygit.edit(path, line)
@@ -457,7 +420,6 @@ local function overview_buf()
     return buf
 end
 
--- Created on first visit, not at open: no idle lazygits for a glanced-at org.
 local function repo_buf(repo)
     local buf = state.bufs[repo.path]
     if buf and vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].buftype == "terminal" then
@@ -468,22 +430,19 @@ local function repo_buf(repo)
     state.bufs[repo.path] = buf
     floats.attach(state.win, buf, { label = "the org git float", nav = nav })
 
-    -- on_enter is registered after core/terminal-mode.lua's autocmd, so the winbar it
-    -- clears comes back in the same tick.
+    -- Registered after core/terminal-mode.lua's autocmd, so the winbar returns.
     lazygit.start({
         cwd = repo.path,
         handler = "OrgGitOpenFile",
         on_enter = settle_terminal_view,
         on_exit = function()
-            -- Wipe the dead terminal, else the next visit reuses it and shows
-            -- "[Process exited 0]" instead of starting lazygit.
+            -- Wipe it, else the next visit shows "[Process exited 0]".
             vim.schedule(function()
                 local dead = state.bufs[repo.path]
                 state.bufs[repo.path] = nil
                 if vim.api.nvim_buf_is_valid(dead) then
                     pcall(vim.api.nvim_buf_delete, dead, { force = true })
                 end
-                -- lazygit quit with `q`: fall back to the overview.
                 if vim.api.nvim_win_is_valid(state.win) then
                     M.show(0)
                 end
@@ -494,9 +453,7 @@ local function repo_buf(repo)
     return buf
 end
 
--- A lazygit frame fills the window, so any scrolloff shifts it; reset on each
--- tab as the window is reused. Also restores the tabline, which core/terminal-mode.lua
--- clears for terminal buffers.
+-- Any scrolloff shifts the full-window lazygit frame.
 settle_terminal_view = function()
     if not vim.api.nvim_win_is_valid(state.win) then
         return
@@ -505,8 +462,6 @@ settle_terminal_view = function()
     render_winbar()
 end
 
--- Called by the winbar's click labels. Works even inside a lazygit tab: the
--- winbar is nvim's row, so the click never reaches lazygit.
 function _G.OrgGitTabClick(index)
     M.show(index)
 end
@@ -515,7 +470,6 @@ function M.show(idx)
     if not vim.api.nvim_win_is_valid(state.win) then
         return
     end
-    -- Back on the overview, land on the repo just left (Ctrl-Alt-0, Enter = round trip).
     local previous = state.current
     idx = math.max(0, math.min(idx or 0, #state.repos))
     state.current = idx
@@ -525,7 +479,6 @@ function M.show(idx)
         render_overview()
         render_winbar()
         vim.cmd.stopinsert()
-        -- The cursor selects rows, so start it on a repo, not the header.
         local row = repo_to_row[math.max(previous, 1)] or repo_to_row[1]
         if row then
             pcall(vim.api.nvim_win_set_cursor, state.win, { row, 0 })
@@ -541,7 +494,6 @@ function M.show(idx)
     vim.cmd.startinsert()
     settle_terminal_view()
 
-    -- Counts go stale as you stage, so refresh on every switch.
     refresh_status(function()
         render_winbar()
         if state.current == 0 then
@@ -556,7 +508,6 @@ function M.toggle(root)
         return
     end
 
-    -- Re-resolved per toggle to follow the cwd; a hand-picked root sticks.
     local new_root = root and vim.fn.expand(root) or (state.pinned and state.root) or resolve_root()
     state.pinned = state.pinned or root ~= nil
     if new_root ~= state.root then
@@ -591,8 +542,6 @@ vim.keymap.set({ "n", "t" }, "<leader>4", function()
     M.toggle()
 end, { desc = "Toggle org git (repo tabs)" })
 
--- :OrgGit <root> switches orgs and sticks across <leader>4; bare :OrgGit hands
--- the float back to the cwd.
 vim.api.nvim_create_user_command("OrgGit", function(opts)
     if opts.args == "" then
         state.pinned = false

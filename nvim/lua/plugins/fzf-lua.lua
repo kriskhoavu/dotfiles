@@ -1,6 +1,4 @@
--- Directories the uppercase searches (\fF, \fT) never walk. Those drop git's
--- ignore rules so gitignored sub-repos show, which lets the junk back in; this
--- list takes it out again (fen: 35252 files -> 1864). No slash = any depth.
+-- Uppercase searches drop ignore rules. This list cuts 35k files to 1.9k.
 local EXCLUDE = {
     ".git",
     "node_modules",
@@ -28,21 +26,15 @@ local function rg_excludes()
     return table.concat(out, " ")
 end
 
--- rg prints in whatever order its threads finish, so one directory's hits
--- were scattered through the list. Sorted by path they sit together.
--- rg --sort=path does it single-threaded (3x slower on Discovery); sort(1)
--- after a parallel walk costs next to nothing, but the list now arrives
--- whole rather than streaming. -s keeps a file's lines in line order.
+-- Parallel rg + sort(1) beats rg --sort=path (3x slower). -s keeps line order.
 local SORT_FILES = "LC_ALL=C sort"
 local SORT_GREP = "LC_ALL=C sort -t: -k1,1 -s"
 
--- The files picker's own command with the sort piped on; fzf-lua inserts its
--- --hidden toggle after the first word, so the pipe survives it.
+-- fzf-lua inserts --hidden after the first word, so the pipe survives.
 local function sorted_files(rg_opts)
     return { cmd = ("rg %s | %s"):format(rg_opts, SORT_FILES) }
 end
 
--- A directory under the cursor in Neo-tree's file tree; files do not count.
 local function neotree_directory()
     if vim.b.neo_tree_source ~= "filesystem" then
         return nil
@@ -60,7 +52,6 @@ local function with_neotree_directory(opts)
     return vim.tbl_extend("force", opts or {}, { cwd = directory })
 end
 
--- From NeoTree, focus an editing window first so the pick opens there.
 local function focus_edit_window()
     if vim.bo.filetype == "neo-tree" then
         require("util.edit-windows").focus()
@@ -70,8 +61,6 @@ end
 return {
     "ibhagwan/fzf-lua",
     keys = {
-        -- Hidden files are already in (files defaults to hidden = true); what
-        -- .gitignore hides is \fF.
         {
             "<leader>ff",
             function()
@@ -82,7 +71,6 @@ return {
             desc = "Find Files",
         },
         {
-            -- Ignore rules off, EXCLUDE back on: reaches .env and gitignored sub-repos.
             "<leader>fF",
             function()
                 local opts =
@@ -111,7 +99,6 @@ return {
             desc = "Find Git Files",
         },
         {
-            -- \fF's rules applied to contents: the uppercase twin of \ft.
             "<leader>fT",
             function()
                 local opts = with_neotree_directory({
@@ -157,14 +144,12 @@ return {
                 height = 0.85,
                 preview = { layout = "horizontal" },
                 on_create = function(e)
-                    -- Never fall back to the current buffer: fzf_bufnr is nil on one of two
-                    -- call paths, and the fallback would brand the open file with picker keys.
+                    -- No fallback to the current buffer: it would get the picker keymaps.
                     local buf = e and e.bufnr
                     if not buf or not vim.api.nvim_buf_is_valid(buf) then
                         return
                     end
                     require("ui.floats").make_modal(buf, "the fzf picker")
-                    -- Ctrl-j/k are fzf's list movement; Ctrl-h has no use here. All go to fzf.
                     for _, key in ipairs({ "<C-h>", "<C-j>", "<C-k>" }) do
                         vim.keymap.set("t", key, key, {
                             buffer = buf,
@@ -172,9 +157,7 @@ return {
                             desc = "Send " .. key .. " to fzf",
                         })
                     end
-                    -- Esc sends Ctrl-C, which fzf answers alone. fzf-lua's own esc spawns a
-                    -- fresh nvim to call back here, and when that fails the picker cannot be
-                    -- closed (seen twice, one stuck 2h18m).
+                    -- Ctrl-C, not fzf-lua's esc: its callback nvim can fail and strand the picker.
                     local function abort()
                         local chan = vim.bo[buf].channel
                         if chan and chan > 0 then
@@ -187,16 +170,11 @@ return {
                         desc = "Close the picker",
                     })
 
-                    -- Global Ctrl-hjkl/Esc while a picker is open, installed once and never
-                    -- removed. fzf-lua rebuilds the preview buffer and window as the selection
-                    -- moves, so buffer-local maps always miss one and vim-tmux-navigator steals
-                    -- focus. Per-picker save/restore failed too: maparg returns the buffer-local
-                    -- map. With no picker open, each key does what it did at install time.
+                    -- Global maps, set once: preview rebuilds make buffer-local maps miss.
                     if not _G.__fzf_modal_keys then
                         _G.__fzf_modal_keys = true
 
-                        -- Opening a pick hides the picker for resume, and __SELF keeps
-                        -- returning it: only a picker still on screen counts as open.
+                        -- A hidden picker stays in __SELF for resume. Only one on screen counts.
                         local function live()
                             local ok, win = pcall(function()
                                 return require("fzf-lua.win").__SELF()
@@ -206,7 +184,6 @@ return {
                             end
                         end
 
-                        -- Resolved per call: these outlive every picker.
                         local function to_fzf(byte)
                             local win = live()
                             local chan = win and win.fzf_bufnr and vim.bo[win.fzf_bufnr].channel
@@ -223,7 +200,6 @@ return {
                             end
                         end
 
-                        -- 0x0e/0x10 = Ctrl-n/Ctrl-p, fzf's down/up, to step the list from the preview.
                         local inside = {
                             ["<C-h>"] = focus_list,
                             ["<C-j>"] = function()
@@ -239,7 +215,7 @@ return {
                             end,
                         }
 
-                        -- The global table, not maparg, which returns the buffer-local map.
+                        -- maparg returns buffer-local maps.
                         local function previous(lhs)
                             local want = vim.api.nvim_replace_termcodes(lhs, true, true, true)
                             for _, m in ipairs(vim.api.nvim_get_keymap("n")) do
@@ -267,7 +243,6 @@ return {
                         end
                     end
 
-                    -- Ctrl-l steps into the preview; Ctrl-h there (above) steps back.
                     vim.keymap.set("t", "<C-l>", function()
                         local ok, win = pcall(function()
                             return require("fzf-lua.win").__SELF()
@@ -278,19 +253,12 @@ return {
                     end, { buffer = buf, silent = true, desc = "Focus the preview" })
                 end,
             },
-            -- On a typed query fzf ranks by score; among equal scores, keep the
-            -- sorted input order instead of shortest-path-first, so a
-            -- directory's files stay together.
+            -- Keep the sorted order on equal scores.
             files = { fzf_opts = { ["--tiebreak"] = "pathname,index" } },
-            -- grep and live_grep: \ft, \fT, \fs. Live grep sends the query to
-            -- rg and fzf does not re-rank, so the sorted order is what shows.
-            -- No icons and no `query -- *.glob`: either one routes every line
-            -- through a Lua child process (~15k lines/s), and with neither rg
-            -- pipes straight into fzf. "customer" on Discovery (18.8k hits)
-            -- went from 1.2s to 0.3s after the last key.
+            -- Icons or rg_glob pipe each line through Lua. Off: 1.2s -> 0.3s.
             grep = { filter = SORT_GREP, file_icons = false, rg_glob = false },
             lsp = {
-                -- Open at once and stream results; a timeout blocks until every server answers.
+                -- A timeout blocks until every server answers.
                 async_or_timeout = true,
             },
             fzf_colors = { true, bg = "-1", gutter = "-1" },
