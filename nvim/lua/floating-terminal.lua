@@ -57,8 +57,31 @@ vim.keymap.set({ "n", "t" }, "<leader>9", toggle_term, { desc = "Toggle floating
 -- A window a terminal may take over.
 local is_editing_window = require("edit-windows").is_editing
 
--- <leader>tt: Open a real terminal as a bufferline tab
+-- The folder under the cursor in Neo-tree: a directory itself, or a file's
+-- parent. nil outside Neo-tree or on a line with no path.
+local function neo_tree_dir()
+	if vim.bo.filetype ~= "neo-tree" then
+		return nil
+	end
+	local ok, manager = pcall(require, "neo-tree.sources.manager")
+	local state = ok and manager.get_state_for_window()
+	local node = state and state.tree and state.tree:get_node()
+	local path = node and node.path
+	if not path then
+		return nil
+	end
+	if node.type ~= "directory" then
+		path = fn.fnamemodify(path, ":h")
+	end
+	return fn.isdirectory(path) == 1 and path or nil
+end
+
+-- <leader>tt: Open a real terminal as a bufferline tab. From Neo-tree it
+-- starts in the folder under the cursor.
 vim.keymap.set("n", "<leader>tt", function()
+	-- Read it before the window changes.
+	local dir = neo_tree_dir()
+
 	-- "enew" replaces the current window's buffer, so from Neo-tree it hands
 	-- the sidebar to the terminal. Pick an editing window up front, splitting
 	-- one off if there is none.
@@ -81,8 +104,14 @@ vim.keymap.set("n", "<leader>tt", function()
 	end
 
 	vim.cmd("enew")
-	term_env.without_tmux(function()
-		vim.cmd("terminal")
-	end)
+	if dir then
+		-- jobstart takes the cwd per job. :lcd would stick to the window and
+		-- end up in the saved session.
+		fn.jobstart(vim.o.shell, { term = true, cwd = dir, env = term_env.job_env })
+	else
+		term_env.without_tmux(function()
+			vim.cmd("terminal")
+		end)
+	end
 	vim.cmd("startinsert")
 end, { desc = "Open terminal as tab" })
