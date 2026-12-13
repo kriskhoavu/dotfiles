@@ -8,13 +8,14 @@ Use this as the human reference for custom shortcuts in this dotfiles repo. It f
 
 Requires Rectangle and Hammerspoon with Accessibility permission. Hammerspoon calls Rectangle directly, so this works even if you customise Rectangle's own shortcuts.
 
-| Shortcut                  | What it does                                                                                                  | How to use it                                                |
-|---------------------------|---------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------|
-| `Ctrl-Option-Shift-Left`  | Moves the focused window to the left half, then opens a searchable picker for a window to place on the right. | Type an app or window title, then press `Enter`.             |
-| `Ctrl-Option-Shift-Right` | Moves the focused window to the right half, then opens a searchable picker for a window to place on the left. | Type an app or window title, then press `Enter`.             |
-| `Cmd-Shift-Space`         | Command switcher: search open apps and windows.                                                               | The pinned apps sit on top. Type a name, then press `Enter`. |
-| `Cmd-1` … `Cmd-4`         | Command 1-4: open WezTerm, Chrome, Safari, Claude.                                                            | Only inside `Cmd-Shift-Space`. Focuses the app, or opens it. |
-| `Cmd-Delete`              | Command delete: force quit the highlighted app.                                                               | Only inside the picker.                                      |
+| Shortcut                  | What it does                                                                                                  | How to use it                                                                                                                               |
+|---------------------------|---------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------|
+| `Ctrl-Option-Shift-Left`  | Moves the focused window to the left half, then opens a searchable picker for a window to place on the right. | Type an app or window title, then press `Enter`.                                                                                            |
+| `Ctrl-Option-Shift-Right` | Moves the focused window to the right half, then opens a searchable picker for a window to place on the left. | Type an app or window title, then press `Enter`.                                                                                            |
+| `Cmd-Shift-Space`         | Command switcher: pinned app tiles, then a search over the other windows.                                     | Type a name, then press `Enter`. Arrow keys move between tiles and rows.                                                                    |
+| `Cmd-1` … `Cmd-4`         | Command 1-4: open WezTerm, Chrome, Safari, Claude.                                                            | Only inside `Cmd-Shift-Space`. Focuses the app, or opens it.                                                                                |
+| `Cmd-Delete`              | Command delete: force quit the highlighted app.                                                               | Only inside the picker.                                                                                                                     |
+| `>`                       | Actions: type it first in `Cmd-Shift-Space` to list actions.                                                  | "Split two apps side by side": pick the left app, the right app, then screen `1` (DELL) or `2`. Works with Stage Manager. `Esc` steps back. |
 
 ## Neovim
 

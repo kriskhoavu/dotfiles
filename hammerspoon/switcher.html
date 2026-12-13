@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: dark; }
+  body.dark  { --bg: rgba(28,28,30,0.97); --line: #3a3a3c; --tile: #2c2c2e; --field: #2c2c2e; --text: #f2f2f7; --muted: #8e8e93; --key: #aeaeb2; --keybg: #3a3a3c; --sel: #0a64d6; --seltext: #ffffff; --selmuted: #dbe9ff; --danger: #ff6961; }
+  body.light { --bg: rgba(246,246,248,0.98); --line: #d1d1d6; --tile: #e5e5ea; --field: #e5e5ea; --text: #1c1c1e; --muted: #6e6e73; --key: #3a3a3c; --keybg: #d1d1d6; --sel: #0a64d6; --seltext: #ffffff; --selmuted: #dbe9ff; --danger: #d70015; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; font: 13px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--text); user-select: none; -webkit-user-select: none; overflow: hidden; }
+  .panel { margin: 0 auto; width: 100%; background: var(--bg); border: 0.5px solid var(--line); border-radius: 14px; padding: 14px; }
+  .crumbs { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; color: var(--muted); }
+  .crumb { background: var(--tile); border-radius: 6px; padding: 2px 8px; color: var(--text); }
+  .crumb.todo { color: var(--muted); background: transparent; border: 0.5px dashed var(--line); }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  .tile { background: var(--tile); border-radius: 10px; padding: 10px 4px 8px; text-align: center; cursor: default; }
+  .tile img { width: 36px; height: 36px; }
+  .tile .name { margin-top: 2px; }
+  .tile .meta { font-size: 11px; color: var(--muted); }
+  .tile.off { opacity: 0.55; }
+  .tile.sel { background: var(--sel); color: var(--seltext); opacity: 1; }
+  .tile.sel .meta { color: var(--selmuted); }
+  .search { display: flex; align-items: center; gap: 8px; background: var(--field); border-radius: 8px; padding: 7px 10px; }
+  .search input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--text); font: 14px -apple-system, sans-serif; }
+  .search .glyph { color: var(--muted); }
+  .section { color: var(--muted); font-size: 11px; padding: 10px 10px 4px; }
+  .list { max-height: 360px; overflow-y: auto; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 8px; cursor: default; }
+  .row img { width: 22px; height: 22px; flex: none; }
+  .row .glyph { width: 22px; text-align: center; font-size: 16px; flex: none; }
+  .row .label { flex: 1; min-width: 0; }
+  .row .title, .row .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .sub { color: var(--muted); font-size: 12px; }
+  .row.sel { background: var(--sel); color: var(--seltext); }
+  .row.sel .sub { color: var(--selmuted); }
+  .key { font: 11px ui-monospace, Menlo, monospace; color: var(--key); background: var(--keybg); border-radius: 5px; padding: 1px 6px; }
+  .sel .key { background: rgba(255,255,255,0.2); color: var(--seltext); }
+  .empty { color: var(--muted); padding: 14px 10px; }
+  .footer { display: flex; gap: 14px; justify-content: center; padding-top: 10px; margin-top: 8px; border-top: 0.5px solid var(--line); color: var(--muted); font-size: 12px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body class="dark">
+<div class="panel" id="panel">
+  <div class="crumbs hidden" id="crumbs"></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="search"><span class="glyph">⌕</span><input id="q" autocomplete="off" spellcheck="false"></div>
+  <div class="section" id="section"></div>
+  <div class="list" id="list"></div>
+  <div class="footer" id="footer"></div>
+</div>
+<script>
+const ACTIONS = [
+  { id: "split", title: "Split two apps side by side", sub: "Pick the left app, then the right, then a screen", glyph: "◫" },
+];
+
+let data = { pinned: [], windows: [], apps: [], screens: [] };
+let mode = "browse";          // browse | actions | pickLeft | pickRight | pickScreen
+let split = { left: null, right: null };
+let sel = 0;
+let items = [];               // what Enter acts on, tiles first in browse mode
+
+const $ = (id) => document.getElementById(id);
+const q = $("q");
+
+function post(msg) { window.webkit.messageHandlers.hs.postMessage(msg); }
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+// EVKey types Telex even here ("saf" arrives as "sà"): compare without accents.
+function plain(s) { return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d").toLowerCase(); }
+
+// Every query character must appear in order: "gc" finds "Google Chrome".
+function matches(text, query) {
+  if (!query) return true;
+  text = plain(text); query = plain(query);
+  let i = 0;
+  for (const ch of text) { if (ch === query[i]) i++; if (i === query.length) return true; }
+  return false;
+}
+
+function query() {
+  const value = q.value;
+  return mode === "browse" || mode === "actions" ? value.replace(/^>\s*/, "") : value;
+}
+
+function plural(n, word) { return n + " " + word + (n === 1 ? "" : "s"); }
+
+function buildItems() {
+  const text = query();
+  if (mode === "browse") {
+    const tiles = data.pinned.map((p) => ({ kind: "tile", ...p }));
+    const rows = data.windows.filter((w) => matches(w.app + " " + w.title, text)).map((w) => ({ kind: "window", ...w }));
+    return tiles.concat(rows);
+  }
+  if (mode === "actions") return ACTIONS.filter((a) => matches(a.title, text)).map((a) => ({ kind: "action", ...a }));
+  if (mode === "pickLeft" || mode === "pickRight") {
+    return data.apps
+      .filter((a) => !(mode === "pickRight" && split.left && a.bundleID === split.left.bundleID))
+      .filter((a) => matches(a.name, text))
+      .map((a) => ({ kind: "app", ...a }));
+  }
+  if (mode === "pickScreen") return data.screens.filter((s) => matches(s.index + " " + s.name, text)).map((s) => ({ kind: "screen", ...s }));
+  return [];
+}
+
+function tileCount() { return mode === "browse" ? data.pinned.length : 0; }
+
+function render() {
+  document.body.className = data.theme === "light" ? "light" : "dark";
+  items = buildItems();
+  if (sel >= items.length) sel = Math.max(0, items.length - 1);
+
+  const crumbs = $("crumbs");
+  if (mode.startsWith("pick")) {
+    const part = (label, value) => `<span class="crumb ${value ? "" : "todo"}">${esc(label)}: ${esc(value || "…")}</span>`;
+    crumbs.innerHTML = part("Left", split.left && split.left.name) + "→" + part("Right", split.right && split.right.name) + "→" + part("Screen", null);
+    crumbs.classList.remove("hidden");
+  } else {
+    crumbs.classList.add("hidden");
+  }
+
+  const tiles = $("tiles");
+  tiles.classList.toggle("hidden", mode !== "browse");
+  tiles.innerHTML = mode !== "browse" ? "" : data.pinned.map((p, i) => `
+    <div class="tile ${p.running ? "" : "off"} ${sel === i ? "sel" : ""}" data-i="${i}">
+      ${p.icon ? `<img src="${p.icon}">` : ""}
+      <div class="name">${esc(p.name)}</div>
+      <div class="meta">⌘${esc(p.key)} · ${p.running ? plural(p.windows, "window") : "not running"}</div>
+    </div>`).join("");
+
+  q.placeholder = {
+    browse: "Search windows, or > for actions",
+    actions: "Search actions",
+    pickLeft: "Left app",
+    pickRight: "Right app",
+    pickScreen: "Screen number",
+  }[mode];
+
+  $("section").textContent = {
+    browse: "Windows",
+    actions: "Actions",
+    pickLeft: "Pick the left app",
+    pickRight: "Pick the right app",
+    pickScreen: "Pick a screen",
+  }[mode];
+
+  const offset = tileCount();
+  const rows = items.slice(offset);
+  $("list").innerHTML = rows.length === 0 ? `<div class="empty">No matches</div>` : rows.map((it, n) => {
+    const i = n + offset;
+    const cls = `row ${sel === i ? "sel" : ""}`;
+    if (it.kind === "window") return `<div class="${cls}" data-i="${i}">${it.icon ? `<img src="${it.icon}">` : `<span class="glyph">▢</span>`}<div class="label"><div class="title">${esc(it.app)}</div><div class="sub">${esc(it.title)}</div></div></div>`;
+    if (it.kind === "action") return `<div class="${cls}" data-i="${i}"><span class="glyph">${it.glyph}</span><div class="label"><div class="title">${esc(it.title)}</div><div class="sub">${esc(it.sub)}</div></div><span class="key">↵</span></div>`;
+    if (it.kind === "app") return `<div class="${cls}" data-i="${i}">${it.icon ? `<img src="${it.icon}">` : `<span class="glyph">▢</span>`}<div class="label"><div class="title">${esc(it.name)}</div><div class="sub">${plural(it.windows, "window")}</div></div></div>`;
+    if (it.kind === "screen") return `<div class="${cls}" data-i="${i}"><span class="glyph">▭</span><div class="label"><div class="title">Screen ${it.index}</div><div class="sub">${esc(it.name)}</div></div><span class="key">${it.index}</span></div>`;
+    return "";
+  }).join("");
+
+  $("footer").innerHTML = {
+    browse: `<span><span class="key">↵</span> open</span><span><span class="key">⌘1–4</span> pinned</span><span><span class="key">></span> actions</span><span><span class="key">⌘⌫</span> force quit</span><span><span class="key">esc</span> close</span>`,
+    actions: `<span><span class="key">↵</span> run</span><span><span class="key">esc</span> back</span>`,
+    pickLeft: `<span><span class="key">↵</span> pick</span><span><span class="key">esc</span> back</span>`,
+    pickRight: `<span><span class="key">↵</span> pick</span><span><span class="key">esc</span> back</span>`,
+    pickScreen: `<span><span class="key">1–${data.screens.length}</span> or <span class="key">↵</span> split</span><span><span class="key">esc</span> back</span>`,
+  }[mode];
+
+  const el = document.querySelector(`[data-i="${sel}"]`);
+  if (el && el.classList.contains("row")) el.scrollIntoView({ block: "nearest" });
+}
+
+function setMode(next) { mode = next; q.value = ""; sel = 0; render(); }
+
+function back() {
+  if (mode === "browse") return post({ action: "close" });
+  if (mode === "actions") return setMode("browse");
+  if (mode === "pickLeft") { split = { left: null, right: null }; return setMode("browse"); }
+  if (mode === "pickRight") { split.left = null; return setMode("pickLeft"); }
+  if (mode === "pickScreen") { split.right = null; return setMode("pickRight"); }
+}
+
+function finishSplit(screen) {
+  post({ action: "split", left: split.left.windowID, right: split.right.windowID, screen });
+}
+
+function choose(it) {
+  if (!it) return;
+  if (it.kind === "tile") return post({ action: "openApp", bundleID: it.bundleID });
+  if (it.kind === "window") return post({ action: "focusWindow", windowID: it.windowID, bundleID: it.bundleID });
+  if (it.kind === "action" && it.id === "split") { split = { left: null, right: null }; return setMode("pickLeft"); }
+  if (it.kind === "app" && mode === "pickLeft") { split.left = it; return setMode("pickRight"); }
+  if (it.kind === "app" && mode === "pickRight") {
+    split.right = it;
+    if (data.screens.length === 1) return finishSplit(1);
+    return setMode("pickScreen");
+  }
+  if (it.kind === "screen") return finishSplit(it.index);
+}
+
+q.addEventListener("input", () => {
+  if (mode === "browse" && q.value.startsWith(">")) { mode = "actions"; }
+  else if (mode === "actions" && !q.value.startsWith(">")) { mode = "browse"; }
+  sel = mode === "browse" && query() ? tileCount() : 0;
+  render();
+});
+
+document.addEventListener("keydown", (e) => {
+  const tiles = tileCount();
+  if (e.metaKey && /^[1-9]$/.test(e.key) && mode === "browse") {
+    const pin = data.pinned.find((p) => p.key === e.key);
+    if (pin) { e.preventDefault(); post({ action: "openApp", bundleID: pin.bundleID }); }
+    return;
+  }
+  if (e.metaKey && e.key === "Backspace") {
+    e.preventDefault();
+    const it = items[sel];
+    if (it && it.bundleID && (it.kind !== "tile" || it.running)) post({ action: "forceQuit", bundleID: it.bundleID });
+    return;
+  }
+  if (mode === "pickScreen" && /^[1-9]$/.test(e.key) && !e.metaKey) {
+    const n = Number(e.key);
+    if (data.screens.some((s) => s.index === n)) { e.preventDefault(); finishSplit(n); }
+    return;
+  }
+  switch (e.key) {
+    case "Escape": e.preventDefault(); back(); return;
+    case "Enter": e.preventDefault(); choose(items[sel]); return;
+    case "ArrowDown":
+      e.preventDefault();
+      sel = sel < tiles ? Math.min(tiles, items.length - 1) : Math.min(sel + 1, items.length - 1);
+      render(); return;
+    case "ArrowUp":
+      e.preventDefault();
+      sel = sel <= tiles ? (tiles && sel === tiles ? 0 : sel) : sel - 1;
+      render(); return;
+    case "ArrowLeft":
+    case "ArrowRight":
+      if (sel < tiles && !q.value) {
+        e.preventDefault();
+        sel = Math.min(Math.max(sel + (e.key === "ArrowRight" ? 1 : -1), 0), tiles - 1);
+        render();
+      }
+      return;
+    case "Backspace":
+      if (!q.value && mode.startsWith("pick")) { e.preventDefault(); back(); }
+      return;
+  }
+});
+
+document.addEventListener("mousemove", (e) => {
+  const el = e.target.closest("[data-i]");
+  if (el && Number(el.dataset.i) !== sel) { sel = Number(el.dataset.i); render(); }
+});
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-i]");
+  if (el) choose(items[Number(el.dataset.i)]);
+  q.focus();
+});
+
+// Lua calls open() on every Cmd-Shift-Space, then update() with a fresh scan.
+function open(next) {
+  data = next; split = { left: null, right: null };
+  mode = "browse"; q.value = ""; sel = 0;
+  render(); q.focus();
+}
+function update(next) {
+  data = next;
+  render();
+}
+</script>
+</body>
+</html>

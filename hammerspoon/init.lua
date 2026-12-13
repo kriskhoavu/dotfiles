@@ -1,64 +1,30 @@
--- Window pairing powered by Hammerspoon + Rectangle.
--- Rectangle owns placement; Hammerspoon supplies the searchable second-window picker.
+-- Lets the `hs` command line tool talk to this config (local only).
+require("hs.ipc")
+
+-- Cmd-Shift-Space opens the switcher (switcher.lua). Ctrl-Option-Shift-Left/Right
+-- pair windows: Rectangle places them, this chooser picks the second one.
+
+local windows = require("windows")
+local switcher = require("switcher")
 
 local pairingModifiers = { "ctrl", "alt", "shift" }
-local windowSwitcherModifiers = { "cmd", "shift" }
 local chooserWidthPercent = 32
-local iconCache = {}
 local pairTargetSide = nil
 local pairRequest = 0
 
--- Pinned to the top of Cmd-Shift-Space, running or not. Cmd-<n> in the
--- chooser (or Enter on the row) focuses the app, or opens it.
-local pinnedApps = {
-  { key = "1", name = "WezTerm", bundleID = "com.github.wez.wezterm" },
-  { key = "2", name = "Chrome", bundleID = "com.google.Chrome" },
-  { key = "3", name = "Safari", bundleID = "com.apple.Safari" },
-  { key = "4", name = "Claude", bundleID = "com.anthropic.claudefordesktop" },
-}
-local pinnedBundleIDs = {}
-for _, pin in ipairs(pinnedApps) do
-  pinnedBundleIDs[pin.bundleID] = true
+local isUserApp = windows.isUserApp
+local isSelectableWindow = windows.isSelectableWindow
+
+local function appIcon(app)
+  return windows.bundleIcon(app:bundleID())
 end
 
 local function rectangleMove(direction)
   hs.urlevent.openURL("rectangle://execute-action?name=" .. direction .. "-half")
 end
 
-local function bundleIcon(bundleID)
-  -- Loading an app icon can hit LaunchServices/the disk. Keep that work out of
-  -- every chooser refresh, especially on the first few invocations.
-  if iconCache[bundleID] == nil then
-    iconCache[bundleID] = hs.image.imageFromAppBundle(bundleID) or false
-  end
-  return iconCache[bundleID] or nil
-end
-
-local function appIcon(app)
-  local bundleID = app:bundleID()
-  return bundleID and bundleIcon(bundleID) or nil
-end
-
-local function isUserApp(app)
-  -- `kind() == 1` means a regular Dock application. This excludes macOS UI
-  -- agents such as Notification Center, whose AX windows are not useful here.
-  return app ~= nil and app:kind() == 1
-end
-
-local function isSelectableWindow(window)
-  -- `isStandard()` is too strict: some apps maximize with a non-standard
-  -- subrole. AXWindow still filters out things like Chrome's status-bar window.
-  --
-  -- `AXUnknown` is where apps park invisible helper panels -- Cisco Secure
-  -- Client's transparent notification panel would list as a dead row.
-  return window:id() ~= nil
-    and window:role() == "AXWindow"
-    and window:subrole() ~= "AXUnknown"
-    and not window:isMinimized()
-end
-
--- One scan feeds both pickers. Scanning is the slowest part of opening a
--- chooser, so the snapshot is reused while a fresh scan runs behind it.
+-- Scanning is the slowest part of opening the chooser, so the last snapshot
+-- shows first while a fresh scan runs behind it.
 local cachedChoices = nil
 
 local function collectChoices()
@@ -105,41 +71,6 @@ local function collectChoices()
   return choices
 end
 
-local function switcherChoices(choices)
-  local windowCount = {}
-  for _, choice in ipairs(choices) do
-    local bundleID = choice.bundleID or choice.appBundleID
-    if bundleID ~= nil then
-      windowCount[bundleID] = (windowCount[bundleID] or 0) + 1
-    end
-  end
-
-  local rows = {}
-  for _, pin in ipairs(pinnedApps) do
-    local count = windowCount[pin.bundleID]
-    table.insert(rows, {
-      text = "⌘" .. pin.key .. "  " .. pin.name,
-      subText = count and ("Pinned · " .. count .. (count == 1 and " window" or " windows")) or "Pinned · not running, opens it",
-      image = bundleIcon(pin.bundleID),
-      pinnedBundleID = pin.bundleID,
-    })
-  end
-  -- Pinned apps show once, as their pinned row.
-  for _, choice in ipairs(choices) do
-    if not pinnedBundleIDs[choice.bundleID or choice.appBundleID] then
-      table.insert(rows, choice)
-    end
-  end
-  return rows
-end
-
--- Focuses the app's last window; launches it, or reopens a window, when it has none.
-local function openPinnedApp(bundleID)
-  if not hs.application.launchOrFocusByBundleID(bundleID) then
-    hs.alert.show("Could not open " .. bundleID)
-  end
-end
-
 local function pairChoicesFor(sourceWindowID)
   return function(choices)
     local filtered = {}
@@ -179,31 +110,7 @@ local function appForChoice(choice)
   return window and window:application() or nil
 end
 
--- Reuse the native chooser views instead of constructing them in the hotkey
--- callbacks. This removes their first-use initialization from the interaction.
-local windowSwitcher = hs.chooser.new(function(choice)
-  if choice ~= nil and choice.pinnedBundleID ~= nil then
-    openPinnedApp(choice.pinnedBundleID)
-    return
-  end
-  local window = choice and usableWindow(choice.windowID) or nil
-  if window ~= nil then
-    window:focus()
-  elseif choice ~= nil and choice.appBundleID ~= nil then
-    local app = hs.application.get(choice.appBundleID)
-    if app ~= nil then
-      app:activate()
-    else
-      hs.alert.show("That app is no longer running")
-    end
-  elseif choice ~= nil then
-    hs.alert.show("That window is no longer available")
-  end
-end)
-  :placeholderText("Search an open app or window")
-  :rows(12)
-  :width(chooserWidthPercent)
-
+-- Built once, not in the hotkey callback: that removes its first-use setup.
 local pairChooser = hs.chooser.new(function(choice)
   local targetSide = pairTargetSide
   pairTargetSide = nil
@@ -288,10 +195,6 @@ local function showChooser(chooser, transform)
   end)
 end
 
-local function showWindowSwitcher()
-  showChooser(windowSwitcher, switcherChoices)
-end
-
 local function refreshVisibleChooser(chooser, selectedRow)
   local transform = chooserTransform[chooser]
   if transform == nil then
@@ -308,10 +211,8 @@ local function refreshVisibleChooser(chooser, selectedRow)
 end
 
 local function forceQuitSelectedApp()
-  local chooser = windowSwitcher:isVisible() and windowSwitcher
-    or pairChooser:isVisible() and pairChooser
-    or nil
-  if chooser == nil then
+  local chooser = pairChooser
+  if not chooser:isVisible() then
     return
   end
 
@@ -370,47 +271,28 @@ hs.hotkey.bind(pairingModifiers, "right", function()
   pairFocusedWindow("right", "left")
 end)
 
--- Cmd-Shift-Space: searchable replacement for app/window switching.
-hs.hotkey.bind(windowSwitcherModifiers, "space", showWindowSwitcher)
+-- Cmd-Shift-Space: pinned apps, window search, and > actions (switcher.lua).
+hs.hotkey.bind({ "cmd", "shift" }, "space", switcher.show)
 
--- Cmd-Delete force quits the highlighted app. Keycode 51 is Delete; requiring
--- Cmd exactly leaves a bare Delete editing the search field. Returning true
--- consumes the key only while a chooser is visible.
--- Cmd-1..4 in Cmd-Shift-Space open the pinned apps.
+-- Cmd-Delete in the pair picker force quits the highlighted app. Keycode 51 is
+-- Delete; requiring Cmd exactly leaves a bare Delete editing the search field.
+-- The switcher's webview reads its own keys.
 local deleteKeyCode = 51
-local pinnedByKeyCode = {}
-for _, pin in ipairs(pinnedApps) do
-  pinnedByKeyCode[hs.keycodes.map[pin.key]] = pin
-end
-
 local deleteKeyWatcher = hs.eventtap.new({ hs.eventtap.event.types.keyDown }, function(event)
-  if not event:getFlags():containExactly({ "cmd" }) then
-    return false
-  end
-  local keyCode = event:getKeyCode()
-  if keyCode == deleteKeyCode and (windowSwitcher:isVisible() or pairChooser:isVisible()) then
+  if event:getKeyCode() == deleteKeyCode and event:getFlags():containExactly({ "cmd" }) and pairChooser:isVisible() then
     forceQuitSelectedApp()
-    return true
-  end
-  local pin = pinnedByKeyCode[keyCode]
-  if pin ~= nil and windowSwitcher:isVisible() then
-    windowSwitcher:hide()
-    openPinnedApp(pin.bundleID)
     return true
   end
   return false
 end)
 deleteKeyWatcher:start()
 
--- Preload icons shortly after config load, while the user is not interacting.
--- This is deliberately deferred so a reload itself stays responsive.
+-- Icons, the first scan and the switcher page load a second after a reload,
+-- so the reload itself stays quick.
 hs.timer.doAfter(1, function()
   for _, app in ipairs(hs.application.runningApplications()) do
     appIcon(app)
   end
-  for _, pin in ipairs(pinnedApps) do
-    bundleIcon(pin.bundleID)
-  end
   collectChoices()
+  switcher.prewarm()
 end)
-
