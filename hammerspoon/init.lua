@@ -8,22 +8,31 @@ local iconCache = {}
 local pairTargetSide = nil
 local pairRequest = 0
 
+-- Pinned to the top of Cmd-Shift-Space, running or not. Cmd-<n> in the
+-- chooser (or Enter on the row) focuses the app, or opens it.
+local pinnedApps = {
+  { key = "1", name = "WezTerm", bundleID = "com.github.wez.wezterm" },
+  { key = "2", name = "Chrome", bundleID = "com.google.Chrome" },
+  { key = "3", name = "Safari", bundleID = "com.apple.Safari" },
+  { key = "4", name = "Claude", bundleID = "com.anthropic.claudefordesktop" },
+}
+
 local function rectangleMove(direction)
   hs.urlevent.openURL("rectangle://execute-action?name=" .. direction .. "-half")
 end
 
-local function appIcon(app)
-  local bundleID = app:bundleID()
-  if bundleID == nil then
-    return nil
-  end
-
+local function bundleIcon(bundleID)
   -- Loading an app icon can hit LaunchServices/the disk. Keep that work out of
   -- every chooser refresh, especially on the first few invocations.
   if iconCache[bundleID] == nil then
     iconCache[bundleID] = hs.image.imageFromAppBundle(bundleID) or false
   end
   return iconCache[bundleID] or nil
+end
+
+local function appIcon(app)
+  local bundleID = app:bundleID()
+  return bundleID and bundleIcon(bundleID) or nil
 end
 
 local function isUserApp(app)
@@ -65,6 +74,7 @@ local function collectChoices()
         subText = title ~= "" and title or "Untitled window",
         image = appIcon(app),
         windowID = window:id(),
+        bundleID = bundleID,
       })
     end
   end
@@ -92,7 +102,35 @@ local function collectChoices()
 end
 
 local function switcherChoices(choices)
-  return choices
+  local windowCount = {}
+  for _, choice in ipairs(choices) do
+    local bundleID = choice.bundleID or choice.appBundleID
+    if bundleID ~= nil then
+      windowCount[bundleID] = (windowCount[bundleID] or 0) + 1
+    end
+  end
+
+  local rows = {}
+  for _, pin in ipairs(pinnedApps) do
+    local count = windowCount[pin.bundleID]
+    table.insert(rows, {
+      text = "⌘" .. pin.key .. "  " .. pin.name,
+      subText = count and ("Pinned · " .. count .. (count == 1 and " window" or " windows")) or "Pinned · not running, opens it",
+      image = bundleIcon(pin.bundleID),
+      pinnedBundleID = pin.bundleID,
+    })
+  end
+  for _, choice in ipairs(choices) do
+    table.insert(rows, choice)
+  end
+  return rows
+end
+
+-- Focuses the app's last window; launches it, or reopens a window, when it has none.
+local function openPinnedApp(bundleID)
+  if not hs.application.launchOrFocusByBundleID(bundleID) then
+    hs.alert.show("Could not open " .. bundleID)
+  end
 end
 
 local function pairChoicesFor(sourceWindowID)
@@ -137,6 +175,10 @@ end
 -- Reuse the native chooser views instead of constructing them in the hotkey
 -- callbacks. This removes their first-use initialization from the interaction.
 local windowSwitcher = hs.chooser.new(function(choice)
+  if choice ~= nil and choice.pinnedBundleID ~= nil then
+    openPinnedApp(choice.pinnedBundleID)
+    return
+  end
   local window = choice and usableWindow(choice.windowID) or nil
   if window ~= nil then
     window:focus()
@@ -327,11 +369,26 @@ hs.hotkey.bind(windowSwitcherModifiers, "space", showWindowSwitcher)
 -- Cmd-Delete force quits the highlighted app. Keycode 51 is Delete; requiring
 -- Cmd exactly leaves a bare Delete editing the search field. Returning true
 -- consumes the key only while a chooser is visible.
+-- Cmd-1..4 in Cmd-Shift-Space open the pinned apps.
 local deleteKeyCode = 51
+local pinnedByKeyCode = {}
+for _, pin in ipairs(pinnedApps) do
+  pinnedByKeyCode[hs.keycodes.map[pin.key]] = pin
+end
+
 local deleteKeyWatcher = hs.eventtap.new({ hs.eventtap.event.types.keyDown }, function(event)
-  local deleteKey = event:getKeyCode() == deleteKeyCode and event:getFlags():containExactly({ "cmd" })
-  if deleteKey and (windowSwitcher:isVisible() or pairChooser:isVisible()) then
+  if not event:getFlags():containExactly({ "cmd" }) then
+    return false
+  end
+  local keyCode = event:getKeyCode()
+  if keyCode == deleteKeyCode and (windowSwitcher:isVisible() or pairChooser:isVisible()) then
     forceQuitSelectedApp()
+    return true
+  end
+  local pin = pinnedByKeyCode[keyCode]
+  if pin ~= nil and windowSwitcher:isVisible() then
+    windowSwitcher:hide()
+    openPinnedApp(pin.bundleID)
     return true
   end
   return false
@@ -343,6 +400,9 @@ deleteKeyWatcher:start()
 hs.timer.doAfter(1, function()
   for _, app in ipairs(hs.application.runningApplications()) do
     appIcon(app)
+  end
+  for _, pin in ipairs(pinnedApps) do
+    bundleIcon(pin.bundleID)
   end
   collectChoices()
 end)
