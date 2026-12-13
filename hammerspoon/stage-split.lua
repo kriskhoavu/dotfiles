@@ -9,6 +9,8 @@ local M = {}
 
 local STRIP_ROOM = 180 -- px kept free for the Stage Manager strip
 local STEP = 0.3 -- s for Stage Manager to finish each move
+local POLL = 0.1 -- s between strip checks
+local POLL_LIMIT = 30 -- checks before giving up (3 s)
 
 local function stageManagerOn()
   local prefs = hs.plist.read(os.getenv("HOME") .. "/Library/Preferences/com.apple.WindowManager.plist")
@@ -65,18 +67,25 @@ local function findThumbnail(screen, window)
   if not entry then
     return nil
   end
-  local title, appName = window:title(), window:application():name()
-  local byApp
+  -- The strip label can be shorter than the window title: Chrome's AX title
+  -- ends in " - Left view - Google Chrome", its thumbnail drops that suffix.
+  local title, appName = window:title() or "", window:application():name()
+  local best, bestScore = nil, 0
   for _, button in ipairs(entry.buttons) do
     local label = button:attributeValue("AXTitle") or ""
+    local score = 0
     if label == title then
-      return button
+      score = 3
+    elseif label ~= "" and title:sub(1, #label) == label then
+      score = 2
+    elseif label == appName then
+      score = 1
     end
-    if label == appName then
-      byApp = button
+    if score > bestScore then
+      best, bestScore = button, score
     end
   end
-  return byApp
+  return best
 end
 
 -- Shift-click adds a strip item to the current stage.
@@ -130,6 +139,35 @@ function M.sideBySide(leftWindowID, rightWindowID, screen)
     return
   end
 
+  local function finish()
+    place()
+    left:focus()
+  end
+
+  -- Slow apps (Outlook) reach the strip late, and the thumbnail slides in.
+  -- Wait until it holds still, click, and click again if it stays in the strip.
+  local function addRightToStage(clicks, polls, lastPos)
+    local thumbnail = findThumbnail(screen, right)
+    local pos = thumbnail and thumbnail:attributeValue("AXPosition")
+    if clicks > 0 and thumbnail == nil then
+      return finish()
+    end
+    -- No thumbnail at all: both windows already share the stage.
+    if polls > POLL_LIMIT then
+      return finish()
+    end
+    local still = pos and lastPos and math.abs(pos.x - lastPos.x) < 1 and math.abs(pos.y - lastPos.y) < 1
+    if not still or clicks >= 2 then
+      return hs.timer.doAfter(POLL, function()
+        addRightToStage(clicks, polls + 1, pos)
+      end)
+    end
+    shiftClick(thumbnail)
+    hs.timer.doAfter(STEP, function()
+      addRightToStage(clicks + 1, polls + 1, nil)
+    end)
+  end
+
   -- The right window goes to the screen first, then the left one takes the
   -- stage and pushes it into that screen's strip, where a Shift-click adds it back.
   sequence({
@@ -144,14 +182,7 @@ function M.sideBySide(leftWindowID, rightWindowID, screen)
       left:setFrame(leftRect, 0)
     end,
     function()
-      local thumbnail = findThumbnail(screen, right)
-      if thumbnail then
-        shiftClick(thumbnail)
-      end
-    end,
-    function()
-      place()
-      left:focus()
+      addRightToStage(0, 0, nil)
     end,
   })
 end
