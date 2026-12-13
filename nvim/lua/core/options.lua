@@ -1,4 +1,10 @@
 -- Editor options and their highlights.
+-- Mason's servers and the tree-sitter CLI, without loading mason.
+local mason_bin = vim.fn.stdpath("data") .. "/mason/bin"
+if not vim.env.PATH:find(mason_bin, 1, true) then
+    vim.env.PATH = mason_bin .. ":" .. vim.env.PATH
+end
+
 vim.opt.updatetime = 300
 vim.opt.timeoutlen = 300
 

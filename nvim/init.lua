@@ -19,6 +19,7 @@ vim.opt.rtp:prepend(lazypath)
 -- Order matters: terminal-keys' leader passthrough loads before features.
 require("core.bigfile")
 require("core.options")
+require("core.highlighting")
 require("core.keymaps")
 require("core.terminal-keys")
 require("core.clipboard")
