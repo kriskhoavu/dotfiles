@@ -23,19 +23,77 @@ function M.short_path(path)
   return parent and (parent .. "/" .. leaf) or ("~/" .. rel)
 end
 
--- Cache git branch per directory with a TTL to avoid spawning on every status update
-local branch_cache = {}   -- path → { result, time }
-local BRANCH_TTL   = 5    -- seconds; os.time() is whole seconds, so 1 never hit
+local function read_file(file)
+  local f = io.open(file, "r")
+  if not f then return nil end
+  local text = f:read("*a")
+  f:close()
+  return text
+end
+
+local function file_size(file)
+  local f = io.open(file, "r")
+  if not f then return 0 end
+  local size = f:seek("end")
+  f:close()
+  return size or 0
+end
+
+-- The git dir and common dir for path, or nil outside a repo. Worktrees keep
+-- HEAD in their own git dir and refs in the main repo's.
+local function find_git_dirs(path)
+  local dir = path
+  while dir and dir ~= "" do
+    if read_file(dir .. "/.git/HEAD") then
+      return dir .. "/.git", dir .. "/.git"
+    end
+    local link = read_file(dir .. "/.git")
+    local git_dir = link and link:match("^gitdir: (.-)%s*$")
+    if git_dir then
+      if not git_dir:match("^/") then git_dir = dir .. "/" .. git_dir end
+      local common = read_file(git_dir .. "/commondir")
+      common = common and common:gsub("%s+$", "")
+      if common and not common:match("^/") then common = git_dir .. "/" .. common end
+      return git_dir, common or git_dir
+    end
+    dir = dir:match("^(.*)/[^/]*$")
+  end
+end
+
+-- Changes whenever HEAD, the branch or its origin copy moves. Read from files:
+-- no process. Packed refs count by file size.
+local function repo_state(path)
+  local git_dir, common = find_git_dirs(path)
+  if not git_dir then return "none" end
+  local head = read_file(git_dir .. "/HEAD") or ""
+  local branch = head:match("^ref: refs/heads/(.-)%s*$")
+  if not branch then return "detached" end
+  return table.concat({
+    head,
+    read_file(common .. "/refs/heads/" .. branch) or "",
+    read_file(common .. "/refs/remotes/origin/" .. branch) or "",
+    file_size(common .. "/packed-refs"),
+  }, "|")
+end
+
+local branch_cache = {}   -- path → { result, state, time }
+-- Upper bound for changes repo_state cannot see (an upstream not on origin).
+local BRANCH_MAX_AGE = 60 -- seconds
 
 -- { name, ahead, behind, upstream } for the branch at path, or nil outside a
 -- branch. ahead/behind compare with the upstream as of the last fetch.
--- One git process: this runs on WezTerm's UI thread, and a slow spawn (Sophos
--- scans each one) freezes the window for as long as it takes.
+-- git runs only when the repo state changes: this runs on WezTerm's UI thread,
+-- and each spawn (46 ms, more when Sophos scans it) freezes the window.
 function M.git_branch(path)
   local now   = os.time()
+  local state = repo_state(path)
   local entry = branch_cache[path]
-  if entry and (now - entry.time) < BRANCH_TTL then
+  if entry and entry.state == state and (now - entry.time) < BRANCH_MAX_AGE then
     return entry.result
+  end
+  if state == "none" or state == "detached" then
+    branch_cache[path] = { result = nil, state = state, time = now }
+    return nil
   end
 
   -- --points-at HEAD keeps the list (and its ahead/behind counting) to the
@@ -61,7 +119,7 @@ function M.git_branch(path)
     end
   end
 
-  branch_cache[path] = { result = result, time = now }
+  branch_cache[path] = { result = result, state = state, time = now }
   return result
 end
 

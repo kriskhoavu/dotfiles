@@ -4,7 +4,9 @@ local palette = require 'lua.palette'
 
 local pane_cwd   = {}   -- pane_id → path
 local tmux_panes = {}   -- pane_id → { is_tmux, path, time }
-local TMUX_CHECK_TTL = 5 -- seconds
+-- zsh (via passthrough) and the tmux hooks send OSC 7 on every prompt and switch;
+-- the tmux query only corrects a prompt from an inactive split.
+local TMUX_CHECK_TTL = 30 -- seconds
 
 -- Hub tabs (lua/hubs.lua) are titled when spawned.
 local hubs = require('lua.hubs')
