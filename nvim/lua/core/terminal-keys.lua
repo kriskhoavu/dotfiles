@@ -19,6 +19,43 @@ local FULLSCREEN_APPS = {
     copilot = true,
 }
 
+local function ps_finds_fullscreen_app(pty)
+    local ps = vim.system({ "ps", "-o", "stat=,comm=", "-t", (pty:gsub("^/dev/", "")) }, { text = true }):wait()
+    for line in (ps.stdout or ""):gmatch("[^\n]+") do
+        local stat, comm = line:match("^%s*(%S+)%s+(.+)$")
+        if stat and stat:find("+", 1, true) and FULLSCREEN_APPS[vim.fs.basename(comm)] then
+            return true
+        end
+    end
+    return false
+end
+
+-- macOS: read the tty's foreground process group in-process (about 0.05 ms, no ps spawn).
+local read_proc_info
+if jit.os == "OSX" then
+    local ffi = require("ffi")
+    ffi.cdef([[
+        typedef struct {
+            uint32_t pbi_flags, pbi_status, pbi_xstatus, pbi_pid, pbi_ppid;
+            uint32_t pbi_uid, pbi_gid, pbi_ruid, pbi_rgid, pbi_svuid, pbi_svgid, rfu_1;
+            char pbi_comm[16];
+            char pbi_name[32];
+            uint32_t pbi_nfiles, pbi_pgid, pbi_pjobc, e_tdev, e_tpgid;
+            int32_t pbi_nice;
+            uint64_t pbi_start_tvsec, pbi_start_tvusec;
+        } proc_bsdinfo;
+        int proc_pidinfo(int pid, int flavor, uint64_t arg, void *buffer, int buffersize);
+    ]])
+    local PROC_PIDTBSDINFO = 3
+    local info = ffi.new("proc_bsdinfo")
+    read_proc_info = function(pid)
+        if ffi.C.proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, info, ffi.sizeof(info)) ~= ffi.sizeof(info) then
+            return nil
+        end
+        return { foreground_pgrp = info.e_tpgid, name = ffi.string(info.pbi_name) }
+    end
+end
+
 local function fullscreen_app_channel()
     if vim.bo.buftype ~= "terminal" then
         return nil
@@ -29,13 +66,19 @@ local function fullscreen_app_channel()
     if not pty or pty == "" then
         return nil
     end
-    local ps = vim.system({ "ps", "-o", "stat=,comm=", "-t", (pty:gsub("^/dev/", "")) }, { text = true }):wait()
-    for line in (ps.stdout or ""):gmatch("[^\n]+") do
-        local stat, comm = line:match("^%s*(%S+)%s+(.+)$")
-        if stat and stat:find("+", 1, true) and FULLSCREEN_APPS[vim.fs.basename(comm)] then
+    local ok, shell_pid = pcall(vim.fn.jobpid, chan)
+    local shell = ok and read_proc_info and read_proc_info(shell_pid)
+    if shell then
+        if shell.foreground_pgrp == shell_pid then
+            return nil -- at the prompt
+        end
+        local leader = read_proc_info(shell.foreground_pgrp)
+        if leader and FULLSCREEN_APPS[leader.name] then
             return chan
         end
     end
+    -- Pipelines (git log | less) lead with another name: ask ps.
+    return ps_finds_fullscreen_app(pty) and chan or nil
 end
 
 local function leader_passthrough(keys, desc)
