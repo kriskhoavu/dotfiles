@@ -18,7 +18,7 @@ return {
             })
             -- After mason.setup(): it reads mason's registry.
             require("mason-lspconfig").setup({
-                ensure_installed = { "lua_ls", "ts_ls", "eslint", "yamlls", "bashls", "helm_ls", "jdtls" },
+                ensure_installed = { "lua_ls", "ts_ls", "eslint", "yamlls", "bashls", "helm_ls", "jdtls", "gopls" },
                 -- nvim-jdtls starts jdtls. A second one from here outlived nvim.
                 automatic_enable = { exclude = { "jdtls" } },
             })
@@ -31,7 +31,7 @@ return {
         dependencies = { "saghen/blink.cmp" }, -- before capabilities
         config = function()
             local capabilities = require("blink.cmp").get_lsp_capabilities()
-            local simple_servers = { "ts_ls", "eslint", "yamlls", "bashls", "helm_ls" }
+            local simple_servers = { "ts_ls", "eslint", "yamlls", "bashls", "helm_ls", "gopls" }
 
             for _, server in ipairs(simple_servers) do
                 vim.lsp.config(server, {
@@ -54,7 +54,7 @@ return {
                 },
             })
 
-            vim.lsp.enable({ "lua_ls", "ts_ls", "eslint", "yamlls", "bashls", "helm_ls" }, true)
+            vim.lsp.enable({ "lua_ls", "ts_ls", "eslint", "yamlls", "bashls", "helm_ls", "gopls" }, true)
 
             local function picker_or_builtin(picker, builtin)
                 return function()
