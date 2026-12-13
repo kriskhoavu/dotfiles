@@ -16,6 +16,10 @@ local pinnedApps = {
   { key = "3", name = "Safari", bundleID = "com.apple.Safari" },
   { key = "4", name = "Claude", bundleID = "com.anthropic.claudefordesktop" },
 }
+local pinnedBundleIDs = {}
+for _, pin in ipairs(pinnedApps) do
+  pinnedBundleIDs[pin.bundleID] = true
+end
 
 local function rectangleMove(direction)
   hs.urlevent.openURL("rectangle://execute-action?name=" .. direction .. "-half")
@@ -120,8 +124,11 @@ local function switcherChoices(choices)
       pinnedBundleID = pin.bundleID,
     })
   end
+  -- Pinned apps show once, as their pinned row.
   for _, choice in ipairs(choices) do
-    table.insert(rows, choice)
+    if not pinnedBundleIDs[choice.bundleID or choice.appBundleID] then
+      table.insert(rows, choice)
+    end
   end
   return rows
 end
