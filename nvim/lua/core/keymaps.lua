@@ -75,15 +75,23 @@ vim.keymap.set("n", "<leader>wr", function()
     vim.g.resize_mode_active = true
     vim.notify("Resize mode: h/j/k/l | <leader>wr or Esc to quit")
 
+    -- h/j/k/l move the divider in that direction, like tmux resize-pane.
+    -- The window grows or shrinks depending on which side its neighbour is.
+    local function move_divider(axis, toward_neighbour_side)
+        local has_next = vim.fn.winnr(axis == "vertical" and "l" or "j") ~= vim.fn.winnr()
+        local delta = (toward_neighbour_side == has_next) and "+5" or "-5"
+        vim.cmd((axis == "vertical" and "vertical " or "") .. "resize " .. delta)
+    end
+
     vim.on_key(function(key)
         if key == "h" then
-            vim.cmd("vertical resize -5")
+            move_divider("vertical", false)
         elseif key == "l" then
-            vim.cmd("vertical resize +5")
-        elseif key == "j" then
-            vim.cmd("resize -5")
+            move_divider("vertical", true)
         elseif key == "k" then
-            vim.cmd("resize +5")
+            move_divider("horizontal", false)
+        elseif key == "j" then
+            move_divider("horizontal", true)
         elseif key == "\027" then
             vim.on_key(nil, ns)
             vim.g.resize_mode_active = false
