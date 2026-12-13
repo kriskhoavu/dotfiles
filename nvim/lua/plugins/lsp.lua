@@ -2,6 +2,8 @@ return {
     {
         "williamboman/mason.nvim",
         cmd = { "Mason", "MasonInstall", "MasonUninstall", "MasonUpdate", "MasonLog" },
+        -- core.options puts mason/bin on PATH, so servers start without loading mason.
+        dependencies = { "williamboman/mason-lspconfig.nvim" },
         config = function()
             require("mason").setup({
                 ui = {
@@ -14,13 +16,7 @@ return {
                 },
                 max_concurrent_installers = 4,
             })
-        end,
-    },
-    {
-        "williamboman/mason-lspconfig.nvim",
-        lazy = true,
-        dependencies = { "williamboman/mason.nvim" },
-        config = function()
+            -- After mason.setup(): it reads mason's registry.
             require("mason-lspconfig").setup({
                 ensure_installed = { "lua_ls", "ts_ls", "eslint", "yamlls", "bashls", "helm_ls", "jdtls" },
                 -- nvim-jdtls starts jdtls. A second one from here outlived nvim.
@@ -32,10 +28,7 @@ return {
         "neovim/nvim-lspconfig",
         -- BufReadPre: enable() autocmds exist before the first FileType.
         event = { "BufReadPre", "BufNewFile" },
-        dependencies = {
-            "williamboman/mason-lspconfig.nvim",
-            "saghen/blink.cmp", -- before capabilities
-        },
+        dependencies = { "saghen/blink.cmp" }, -- before capabilities
         config = function()
             local capabilities = require("blink.cmp").get_lsp_capabilities()
             local simple_servers = { "ts_ls", "eslint", "yamlls", "bashls", "helm_ls" }
