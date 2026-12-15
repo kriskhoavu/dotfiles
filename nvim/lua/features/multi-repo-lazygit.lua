@@ -487,6 +487,10 @@ function M.show_tab(idx)
     end
 
     local repo = state.repos[idx]
+    if vim.fn.isdirectory(repo.path) == 0 then
+        vim.notify(("org-git: %s no longer exists, press \\4 twice to rescan"):format(repo.path), vim.log.levels.WARN)
+        return M.show_tab(0)
+    end
     local buf = get_repo_terminal(repo)
     floats.show_buffer(state.win, buf, { cursorline = false, label = "the org git float", nav = nav })
 
@@ -510,11 +514,19 @@ function M.toggle(root)
 
     local new_root = root and vim.fn.expand(root) or (state.pinned and state.root) or find_org_root()
     state.pinned = state.pinned or root ~= nil
+    -- Rescan on every open: a repo removed or renamed since the last open
+    -- would otherwise start lazygit in a missing directory (E475).
+    local current_path = new_root == state.root and state.repos[state.current] and state.repos[state.current].path
     if new_root ~= state.root then
         state.root = new_root
-        state.repos = find_repos(new_root, true)
         state.status = {}
-        state.current = 0
+    end
+    state.repos = find_repos(new_root, true)
+    state.current = 0
+    for i, repo in ipairs(state.repos) do
+        if repo.path == current_path then
+            state.current = i
+        end
     end
 
     if #state.repos == 0 then
