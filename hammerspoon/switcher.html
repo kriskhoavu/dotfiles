@@ -55,6 +55,21 @@ const ACTIONS = [
 ];
 
 let data = { pinned: [], windows: [], apps: [], screens: [] };
+// bundleID -> blob: URL. Lua sends each icon once as a data URL. A short blob
+// URL keeps each keystroke's innerHTML small, and WebKit decodes it once.
+const icons = {};
+function addIcons(map) {
+  for (const [id, url] of Object.entries(map || {})) {
+    if (!url) { icons[id] = null; continue; }
+    const bytes = atob(url.slice(url.indexOf(",") + 1));
+    const buf = new Uint8Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) buf[i] = bytes.charCodeAt(i);
+    icons[id] = URL.createObjectURL(new Blob([buf], { type: "image/png" }));
+  }
+}
+function icon(id, fallback) {
+  return icons[id] ? `<img src="${icons[id]}">` : fallback;
+}
 let mode = "browse";          // browse | actions | pickLeft | pickRight | pickScreen
 let split = { left: null, right: null };
 let sel = 0;
@@ -123,7 +138,7 @@ function render() {
   tiles.classList.toggle("hidden", mode !== "browse");
   tiles.innerHTML = mode !== "browse" ? "" : data.pinned.map((p, i) => `
     <div class="tile ${p.running ? "" : "off"} ${sel === i ? "sel" : ""}" data-i="${i}">
-      ${p.icon ? `<img src="${p.icon}">` : ""}
+      ${icon(p.bundleID, "")}
       <div class="name">${esc(p.name)}</div>
       <div class="meta">⌘${esc(p.key)} · ${p.running ? plural(p.windows, "window") : "not running"}</div>
     </div>`).join("");
@@ -149,9 +164,9 @@ function render() {
   $("list").innerHTML = rows.length === 0 ? `<div class="empty">No matches</div>` : rows.map((it, n) => {
     const i = n + offset;
     const cls = `row ${sel === i ? "sel" : ""}`;
-    if (it.kind === "window") return `<div class="${cls}" data-i="${i}">${it.icon ? `<img src="${it.icon}">` : `<span class="glyph">▢</span>`}<div class="label"><div class="title">${esc(it.app)}</div><div class="sub">${esc(it.title)}</div></div></div>`;
+    if (it.kind === "window") return `<div class="${cls}" data-i="${i}">${icon(it.bundleID, `<span class="glyph">▢</span>`)}<div class="label"><div class="title">${esc(it.app)}</div><div class="sub">${esc(it.title)}</div></div></div>`;
     if (it.kind === "action") return `<div class="${cls}" data-i="${i}"><span class="glyph">${it.glyph}</span><div class="label"><div class="title">${esc(it.title)}</div><div class="sub">${esc(it.sub)}</div></div><span class="key">↵</span></div>`;
-    if (it.kind === "app") return `<div class="${cls}" data-i="${i}">${it.icon ? `<img src="${it.icon}">` : `<span class="glyph">▢</span>`}<div class="label"><div class="title">${esc(it.name)}</div><div class="sub">${plural(it.windows, "window")}</div></div></div>`;
+    if (it.kind === "app") return `<div class="${cls}" data-i="${i}">${icon(it.bundleID, `<span class="glyph">▢</span>`)}<div class="label"><div class="title">${esc(it.name)}</div><div class="sub">${plural(it.windows, "window")}</div></div></div>`;
     if (it.kind === "screen") return `<div class="${cls}" data-i="${i}"><span class="glyph">▭</span><div class="label"><div class="title">Screen ${it.index}</div><div class="sub">${esc(it.name)}</div></div><span class="key">${it.index}</span></div>`;
     return "";
   }).join("");
@@ -201,6 +216,7 @@ q.addEventListener("input", () => {
   else if (mode === "actions" && !q.value.startsWith(">")) { mode = "browse"; }
   sel = mode === "browse" && query() ? tileCount() : 0;
   render();
+  post({ action: "typing" }); // pushes Lua's fresh scan past the typing
 });
 
 document.addEventListener("keydown", (e) => {
@@ -258,11 +274,13 @@ document.addEventListener("click", (e) => {
 
 // Lua calls open() on every Cmd-Shift-Space, then update() with a fresh scan.
 function open(next) {
+  addIcons(next.icons);
   data = next; split = { left: null, right: null };
   mode = "browse"; q.value = ""; sel = 0;
   render(); q.focus();
 }
 function update(next) {
+  addIcons(next.icons);
   data = next;
   render();
 }

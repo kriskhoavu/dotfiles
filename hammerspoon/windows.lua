@@ -16,22 +16,35 @@ function M.bundleIcon(bundleID)
   return iconCache[bundleID] or nil
 end
 
--- The icon as a small PNG data URL, for the webview.
+-- The icon as a small PNG data URL, for the webview. bitmapRepresentation
+-- keeps one 72 px bitmap (36 pt tiles at 2x), ~10 KB. setSize kept every
+-- size the app ships, ~58 KB.
 function M.iconURL(bundleID)
   if bundleID == nil then
     return nil
   end
   if iconURLCache[bundleID] == nil then
     local image = M.bundleIcon(bundleID)
-    iconURLCache[bundleID] = image and image:copy():setSize({ w = 64, h = 64 }):encodeAsURLString(false, "PNG") or false
+    iconURLCache[bundleID] = image and image:bitmapRepresentation({ w = 72, h = 72 }):encodeAsURLString(false, "PNG") or false
   end
   return iconURLCache[bundleID] or nil
 end
 
 -- `kind() == 1` is a regular Dock app. This drops UI agents such as
 -- Notification Center, whose windows are not useful here.
+-- An app's kind never changes, and asking 120 apps costs ~20 ms: cache by pid.
+local userAppByPid = {}
 function M.isUserApp(app)
-  return app ~= nil and app:kind() == 1
+  if app == nil then
+    return false
+  end
+  local pid = app:pid()
+  local value = userAppByPid[pid]
+  if value == nil then
+    value = app:kind() == 1
+    userAppByPid[pid] = value
+  end
+  return value
 end
 
 -- `isStandard()` is too strict: some apps maximize with another subrole.

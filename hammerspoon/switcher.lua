@@ -26,6 +26,7 @@ for _, pin in ipairs(PINNED) do
 end
 
 local view = nil
+local viewWindow = nil -- view:hswindow(), cached
 local cached = nil
 local previousWindow, previousApp = nil, nil
 
@@ -60,88 +61,130 @@ local function orderedScreens()
   return result
 end
 
--- Everything the page shows, in one scan.
+-- Everything the page shows, in one scan. Walks each Dock app's own windows:
+-- hs.window.orderedWindows() asks every process, agents included, and took
+-- 75-150 ms on the main thread, right when the first keys arrive.
+-- Icons go in `icons` by bundleID, each only once per page load (see send()).
 local function snapshot()
-  local rows, apps, appOrder = {}, {}, {}
+  local rows, apps, icons, running = {}, {}, {}, {}
 
-  for _, window in ipairs(hs.window.orderedWindows()) do
-    local app = window:application()
-    local bundleID = app and app:bundleID()
-    if bundleID and windows.isUserApp(app) and windows.isSelectableWindow(window) then
-      if apps[bundleID] == nil then
-        apps[bundleID] = { bundleID = bundleID, name = app:name(), icon = windows.iconURL(bundleID), windows = 0, windowID = window:id() }
-        table.insert(appOrder, bundleID)
-      end
-      apps[bundleID].windows = apps[bundleID].windows + 1
-      if not pinnedSet[bundleID] then
-        local title = window:title()
-        table.insert(rows, {
-          windowID = window:id(),
-          bundleID = bundleID,
-          app = app:name(),
-          title = title ~= "" and title or "Untitled window",
-          icon = windows.iconURL(bundleID),
-        })
-      end
-    end
-  end
-
-  -- A true fullscreen window can hide from the Accessibility API: keep its app reachable.
   for _, app in ipairs(hs.application.runningApplications()) do
-    local bundleID = app:bundleID()
-    if bundleID and windows.isUserApp(app) and apps[bundleID] == nil and not pinnedSet[bundleID] then
-      table.insert(rows, { bundleID = bundleID, app = app:name(), title = "Fullscreen or no window", icon = windows.iconURL(bundleID) })
+    if windows.isUserApp(app) then
+      local bundleID = app:bundleID()
+      if bundleID then
+        running[bundleID] = true
+        icons[bundleID] = true
+        local own = {}
+        for _, window in ipairs(app:allWindows()) do
+          if windows.isSelectableWindow(window) then
+            table.insert(own, window)
+          end
+        end
+        local name = app:name()
+        if #own > 0 then
+          local main = app:mainWindow()
+          table.insert(apps, { bundleID = bundleID, name = name, windows = #own, windowID = (main or own[1]):id() })
+          if not pinnedSet[bundleID] then
+            for _, window in ipairs(own) do
+              local title = window:title()
+              table.insert(rows, {
+                windowID = window:id(),
+                bundleID = bundleID,
+                app = name,
+                title = title ~= "" and title or "Untitled window",
+              })
+            end
+          end
+        elseif not pinnedSet[bundleID] then
+          -- A true fullscreen window can hide from the Accessibility API: keep its app reachable.
+          table.insert(rows, { bundleID = bundleID, app = name, title = "Fullscreen or no window" })
+        end
+      end
     end
   end
 
   table.sort(rows, function(a, b)
     return (a.app .. a.title):lower() < (b.app .. b.title):lower()
   end)
+  table.sort(apps, function(a, b)
+    return a.name:lower() < b.name:lower()
+  end)
 
+  local windowCount = {}
+  for _, app in ipairs(apps) do
+    windowCount[app.bundleID] = app.windows
+  end
   local pinned = {}
   for _, pin in ipairs(PINNED) do
-    local app = apps[pin.bundleID]
+    icons[pin.bundleID] = true
     table.insert(pinned, {
       key = pin.key,
       name = pin.name,
       bundleID = pin.bundleID,
-      icon = windows.iconURL(pin.bundleID),
-      windows = app and app.windows or 0,
-      running = hs.application.get(pin.bundleID) ~= nil,
+      windows = windowCount[pin.bundleID] or 0,
+      running = running[pin.bundleID] == true,
     })
   end
-
-  local runningApps = {}
-  for _, bundleID in ipairs(appOrder) do
-    table.insert(runningApps, apps[bundleID])
-  end
-  table.sort(runningApps, function(a, b)
-    return a.name:lower() < b.name:lower()
-  end)
 
   local screens = {}
   for index, screen in ipairs(orderedScreens()) do
     table.insert(screens, { index = index, name = screen:name() })
   end
 
-  return { theme = theme(), pinned = pinned, windows = rows, apps = runningApps, screens = screens }
+  return { theme = theme(), pinned = pinned, windows = rows, apps = apps, screens = screens, icons = icons }
 end
 
-local function call(fn, payload)
-  if view then
-    view:evaluateJavaScript(fn .. "(" .. hs.json.encode(payload or {}) .. ")")
-  end
-end
+-- Icons the loaded page already has, and the last data it got.
+local sentIcons, lastSent = {}, nil
 
-local function hide()
-  if view and view:isVisible() then
-    view:hide()
+-- Sends `data` to the page function `fn`. Icons it already has stay out (each
+-- is ~10 KB), and an update with nothing new is skipped.
+local function send(fn, data)
+  if view == nil then
+    return
   end
+  local icons = {}
+  for bundleID in pairs(data.icons) do
+    if not sentIcons[bundleID] then
+      icons[bundleID] = windows.iconURL(bundleID) or false
+      sentIcons[bundleID] = true
+    end
+  end
+  local payload = {}
+  for key, value in pairs(data) do
+    payload[key] = value
+  end
+  payload.icons = icons
+  local json = hs.json.encode(payload)
+  if fn == "update" and next(icons) == nil and json == lastSent then
+    return
+  end
+  lastSent = json
+  view:evaluateJavaScript(fn .. "(" .. json .. ")")
 end
 
 local function refresh()
   cached = snapshot()
-  call("update", cached)
+  send("update", cached)
+end
+
+-- A scan blocks the main thread for 30-120 ms, and keys typed meanwhile lag.
+-- So the page opens with the last scan, and the fresh one waits for a 0.3 s
+-- pause in typing. Another scan after the page hides keeps the next open fresh.
+local pendingRefresh = hs.timer.delayed.new(0.3, refresh)
+local afterHide = nil
+
+local function hide()
+  if view and view:isVisible() then
+    view:hide()
+    pendingRefresh:stop()
+    if afterHide then
+      afterHide:stop()
+    end
+    afterHide = hs.timer.doAfter(0.5, function()
+      cached = snapshot()
+    end)
+  end
 end
 
 local handlers = {
@@ -172,6 +215,11 @@ local handlers = {
   split = function(msg)
     hide()
     stageSplit.sideBySide(msg.left, msg.right, orderedScreens()[msg.screen])
+  end,
+  typing = function()
+    if pendingRefresh:running() then
+      pendingRefresh:start()
+    end
   end,
   close = function()
     hide()
@@ -208,6 +256,7 @@ local function build()
       end
     end)
     :url("file://" .. page)
+  sentIcons, lastSent, viewWindow = {}, nil, nil
 end
 
 -- Top centre of the left-most screen, where the old chooser opened.
@@ -232,12 +281,14 @@ function M.show()
     previousApp = front
     previousWindow = front:focusedWindow()
   end
-  call("open", cached or snapshot())
+  send("open", cached or snapshot())
   view:frame(position()):show():bringToFront(true)
   -- Hammerspoon must be the active app, or keys go nowhere. Once more after the
   -- window server has ordered the panel in: the first focus can miss.
+  -- view:hswindow() scans every window (~90 ms): look it up once.
   local function takeKeys()
-    local window = view:hswindow()
+    viewWindow = viewWindow or view:hswindow()
+    local window = viewWindow
     if window then
       hs.focus()
       window:focus()
@@ -245,8 +296,7 @@ function M.show()
   end
   takeKeys()
   hs.timer.doAfter(0.05, takeKeys)
-  -- Show the last scan at once, then the fresh one.
-  hs.timer.doAfter(0, refresh)
+  pendingRefresh:start()
 end
 
 -- Builds the page and the first scan before the first Cmd-Shift-Space.
