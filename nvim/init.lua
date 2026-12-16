@@ -50,3 +50,8 @@ require("lazy").setup({
 })
 
 vim.cmd.colorscheme("onedark")
+
+-- WezTerm Ctrl+Cmd+2/3/4 start nvim with NVIM_TOOL_TAB=2/3/4.
+if vim.env.NVIM_TOOL_TAB then
+    require("features.tool-tab").start(vim.env.NVIM_TOOL_TAB)
+end

@@ -35,6 +35,9 @@ return function(config)
     { key = "f",          mods = "CTRL|CMD",   action = act.ToggleFullScreen },          -- macOS-standard fullscreen
     { key = "a",          mods = "CTRL|CMD",   action = hubs.agents },   -- Ctrl+Cmd+A → AI agents hub
     { key = "o",          mods = "CTRL|CMD",   action = hubs.overmind }, -- Ctrl+Cmd+O → overmind hub
+    { key = "2",          mods = "CTRL|CMD",   action = hubs.tools["2"] }, -- Ctrl+Cmd+2 → Diffview tab
+    { key = "3",          mods = "CTRL|CMD",   action = hubs.tools["3"] }, -- Ctrl+Cmd+3 → lazygit tab
+    { key = "4",          mods = "CTRL|CMD",   action = hubs.tools["4"] }, -- Ctrl+Cmd+4 → org git tab
     { key = "h",          mods = "CTRL",       action = hubs.nav("h") }, -- in a hub: list; elsewhere plain Ctrl+H
     { key = "l",          mods = "CTRL",       action = hubs.nav("l") }, -- in a hub: view; elsewhere plain Ctrl+L
     { key = "1",          mods = "CMD",       action = act.ActivateTab(0) },            -- Cmd+1 → tab 1
