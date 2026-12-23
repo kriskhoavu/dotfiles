@@ -83,6 +83,8 @@ return {
                 map("n", "<leader>hB", gs.toggle_current_line_blame, "Toggle line blame")
 
                 map("n", "<leader>hp", gs.preview_hunk, "Preview hunk")
+                -- Every changed file in one scrollable buffer: unstaged, then staged.
+                map("n", "<leader>hP", "<cmd>Gitsigns diff --patch<CR>", "Patch view: all changes")
                 map("n", "<leader>hd", function()
                     gitsigns_diff.toggle()
                 end, "Toggle diff this")
