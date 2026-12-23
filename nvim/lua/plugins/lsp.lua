@@ -15,6 +15,8 @@ return {
                     },
                 },
                 max_concurrent_installers = 4,
+                -- mason-overrides first: its packages win over upstream ones.
+                registries = { "lua:mason-overrides", "github:mason-org/mason-registry" },
             })
             -- After mason.setup(): it reads mason's registry.
             require("mason-lspconfig").setup({
