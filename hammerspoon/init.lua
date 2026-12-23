@@ -274,6 +274,12 @@ end)
 -- Cmd-Shift-Space: pinned apps, window search, and > actions (switcher.lua).
 hs.hotkey.bind({ "cmd", "shift" }, "space", switcher.show)
 
+-- Optional machine-specific config, kept outside this repo.
+local localConfig = os.getenv("HOME") .. "/.hammerspoon-local/init.lua"
+if hs.fs.attributes(localConfig) then
+  dofile(localConfig)
+end
+
 -- Cmd-Delete in the pair picker force quits the highlighted app. Keycode 51 is
 -- Delete; requiring Cmd exactly leaves a bare Delete editing the search field.
 -- The switcher's webview reads its own keys.
