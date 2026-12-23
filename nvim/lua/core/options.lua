@@ -6,7 +6,9 @@ if not vim.env.PATH:find(mason_bin, 1, true) then
 end
 
 vim.opt.updatetime = 300
-vim.opt.timeoutlen = 300
+-- 600: \? needs Shift after \, and 300 ms timed \ out, so ? started a search.
+-- Only gr (LSP references, a prefix of the built-in gra/grn/...) waits this long.
+vim.opt.timeoutlen = 600
 
 vim.filetype.add({
     extension = {
