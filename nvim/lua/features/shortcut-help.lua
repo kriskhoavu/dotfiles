@@ -103,6 +103,51 @@ function _G.ShortcutHelpTabClick(index)
     help_show(index)
 end
 
+-- Buffer line of section line j: help_show puts "", the intro, "# title", "" first.
+local function buffer_lnum(idx, j)
+    local intro = help.sections[idx].intro
+    return 3 + (intro and #intro or 0) + j
+end
+
+-- `/`: search every section at once, then jump to the chosen line.
+local function help_search()
+    local entries = {}
+    for idx, section in ipairs(help.sections) do
+        for j, line in ipairs(section.lines) do
+            -- Skip blank lines and table separator rows.
+            if line:find("%S") and not line:match("^%s*|[%s%-:|]+|%s*$") then
+                local text = vim.trim(line:gsub("%s%s+", " "))
+                entries[#entries + 1] = ("%d:%d\t%-10s %s"):format(idx, j, section.label, text)
+            end
+        end
+    end
+
+    require("fzf-lua").fzf_exec(entries, {
+        prompt = "Shortcuts> ",
+        -- Exact substrings: a fuzzy "\hp" matches almost every row.
+        fzf_opts = { ["--exact"] = true, ["--delimiter"] = "\t", ["--with-nth"] = "2..", ["--no-sort"] = true },
+        winopts = { preview = { hidden = true } },
+        actions = {
+            ["default"] = function(selected)
+                local idx, j = (selected[1] or ""):match("^(%d+):(%d+)\t")
+                if not idx or not vim.api.nvim_win_is_valid(help.win) then
+                    return
+                end
+                vim.api.nvim_set_current_win(help.win)
+                help_show(tonumber(idx))
+                vim.api.nvim_win_set_cursor(help.win, { buffer_lnum(tonumber(idx), tonumber(j)), 0 })
+                vim.cmd("normal! zz")
+                -- Highlight the query, and let n / N walk it inside the section.
+                local ok, query = pcall(require("fzf-lua").get_last_query)
+                if ok and query and query ~= "" then
+                    vim.fn.setreg("/", "\\V" .. vim.fn.escape(query, "\\"))
+                    vim.o.hlsearch = true
+                end
+            end,
+        },
+    })
+end
+
 function help_show(idx)
     if not vim.api.nvim_win_is_valid(help.win) or not help.sections[idx] then
         return
@@ -136,6 +181,7 @@ function help_show(idx)
                 help_show(i)
             end, { buffer = buf, silent = true, desc = "Shortcut help: section " .. i })
         end
+        vim.keymap.set("n", "/", help_search, { buffer = buf, silent = true, desc = "Shortcut help: search all sections" })
         vim.keymap.set("n", "<Tab>", function()
             help_show(help.current % #help.sections + 1)
         end, { buffer = buf, silent = true, desc = "Shortcut help: next section" })
