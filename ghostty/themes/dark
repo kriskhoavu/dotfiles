@@ -1,0 +1,26 @@
+# The dark palette of wezterm/lua/palette.lua. Keep the two the same.
+foreground = #f6d6b2
+background = #151414
+cursor-color = #bbbbbb
+cursor-text = #fffbfb
+selection-background = #ff9d1f
+selection-foreground = #000000
+palette = 0=#000000
+palette = 1=#bb0000
+palette = 2=#9cfffc
+palette = 3=#bbbb00
+palette = 4=#de5000
+palette = 5=#bb00bb
+palette = 6=#00bbbb
+palette = 7=#bbbbbb
+palette = 8=#9bcb83
+palette = 9=#ff5555
+palette = 10=#55ff55
+palette = 11=#ffff55
+palette = 12=#5555ff
+palette = 13=#ff55ff
+palette = 14=#60f7f9
+palette = 15=#ffffff
+
+# A light see-through, no blur. A change of opacity needs a Ghostty restart.
+background-opacity = 0.92

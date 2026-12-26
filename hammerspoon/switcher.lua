@@ -13,6 +13,7 @@ local PINNED = {
   { key = "2", name = "Chrome", bundleID = "com.google.Chrome" },
   { key = "3", name = "Safari", bundleID = "com.apple.Safari" },
   { key = "4", name = "Claude", bundleID = "com.anthropic.claudefordesktop" },
+  { key = "5", name = "Ghostty", bundleID = "com.mitchellh.ghostty" },
 }
 
 -- Screen numbers in the split action, by name. Screens not listed follow, left to right.

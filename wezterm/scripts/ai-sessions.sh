@@ -1,5 +1,6 @@
 #!/bin/bash
-# Agents hub for Ctrl+Cmd+A (lua/hubs.lua): a tab listing every running
+# Agents hub for Ctrl+Cmd+A (WezTerm: lua/hubs.lua, Ghostty:
+# tmux/scripts/hub.sh): a tab listing every running
 # claude/opencode/codex session on the left, with a live view of the one under
 # the cursor on the right. The view is a tmux client on a grouped session
 # (_av_<session>): same windows, own current window, so the real client never
@@ -30,6 +31,7 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$HOME/.local/bin:$PA
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 WEZTERM=${WEZTERM_EXECUTABLE_DIR:-/Applications/WezTerm.app/Contents/MacOS}/wezterm
 [[ -x $WEZTERM ]] || WEZTERM=/opt/homebrew/bin/wezterm
+source "${SELF%/*}/hub-mux.sh"
 STATE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/ai-sessions"
 VIEW_PREFIX=_av_               # grouped sessions that back the hub's view
 LIST_PERCENT=22
@@ -234,7 +236,7 @@ list_agents() {
     local tmp roots wezp tmuxp clients states edges
     tmp=$(mktemp -d) || exit 1
     roots=$tmp/roots; wezp=$tmp/wez; tmuxp=$tmp/tmux; clients=$tmp/clients; states=$tmp/states; edges=$tmp/edges
-    : > "$roots"; : > "$tmuxp"; : > "$clients"; : > "$states"
+    : > "$roots"; : > "$wezp"; : > "$tmuxp"; : > "$clients"; : > "$states"
     gc_state
     nvim_edges > "$edges"
 
@@ -249,7 +251,8 @@ list_agents() {
     fi
 
     # window_id tab_id pane_id tty cwd tab_index window_count
-    "$WEZTERM" cli list --format json 2>/dev/null | jq -r '
+    # Not when WezTerm is closed: its cli would start a server of its own.
+    pgrep -qx wezterm-gui && "$WEZTERM" cli list --format json 2>/dev/null | jq -r '
         . as $all
         | ($all | map(.window_id) | unique | length) as $nw
         | $all[] | . as $p
@@ -350,7 +353,7 @@ view() {
         key=$(cat "$keyfile" 2>/dev/null)
         IFS=: read -r kind id _ <<<"$key"
         if [[ $kind == tmux ]]; then
-            view=$(view_session "$id") && tmux attach-session -t "=$view"
+            view=$(view_session "$id") && hub_attach "$(tmux display-message -p -t "%$id" '#{socket_path}')" "=$view"
             printf '\e[H\e[2J'
             prev=""
         elif [[ $kind == wez ]]; then
@@ -371,7 +374,7 @@ view() {
 enter() {
     local key=$1
     if [[ $key == tmux:* && -n ${AI_SESSIONS_VIEW_PANE:-} ]]; then
-        "$WEZTERM" cli activate-pane --pane-id "$AI_SESSIONS_VIEW_PANE"
+        hub_focus "$AI_SESSIONS_VIEW_PANE"
     else
         jump "$key"
     fi
@@ -393,13 +396,12 @@ kill_views() {
 }
 
 hub_cleanup() {
-    [[ -n ${AI_SESSIONS_VIEW_PANE:-} ]] && "$WEZTERM" cli kill-pane --pane-id "$AI_SESSIONS_VIEW_PANE" 2>/dev/null
+    [[ -n ${AI_SESSIONS_VIEW_PANE:-} ]] && hub_kill "$AI_SESSIONS_VIEW_PANE"
     rm -f "${AI_SESSIONS_VIEW_KEY:-}"
     kill_views
 }
 
-# The list pane. HUB_RETURN_TAB (from Lua) is activated before this
-# tab closes: closing the active tab makes WezTerm pick a neighbour.
+# The list pane.
 hub() {
     printf '\e]2;ai-sessions\e\\'      # pane title; the Lua toggle looks for it
     export COMPACT=1
@@ -410,17 +412,16 @@ hub() {
     if [[ -z $rows ]]; then
         printf '\n  no AI agent is running in any pane\n\n  press any key\n'
         read -r -n1 -s
-        [[ -n ${HUB_RETURN_TAB:-} ]] && "$WEZTERM" cli activate-tab --tab-id "$HUB_RETURN_TAB"
+        hub_return
         return
     fi
 
     export AI_SESSIONS_VIEW_KEY AI_SESSIONS_VIEW_PANE AI_SESSIONS_VIEW_TTY
-    AI_SESSIONS_VIEW_KEY="$STATE_DIR/view.$WEZTERM_PANE"
+    AI_SESSIONS_VIEW_KEY="$STATE_DIR/view.${HUB_PANE#%}"
     printf '%s\n' "$rows" | head -1 | cut -f1 > "$AI_SESSIONS_VIEW_KEY"
-    AI_SESSIONS_VIEW_PANE=$("$WEZTERM" cli split-pane --right --percent $((100 - LIST_PERCENT)) \
-        --pane-id "$WEZTERM_PANE" -- "$SELF" view "$AI_SESSIONS_VIEW_KEY")
-    AI_SESSIONS_VIEW_TTY=$("$WEZTERM" cli list --format json | jq -r --argjson p "$AI_SESSIONS_VIEW_PANE" '.[] | select(.pane_id == $p) | .tty_name')
-    "$WEZTERM" cli activate-pane --pane-id "$WEZTERM_PANE"
+    AI_SESSIONS_VIEW_PANE=$(hub_split $((100 - LIST_PERCENT)) "$SELF" view "$AI_SESSIONS_VIEW_KEY")
+    AI_SESSIONS_VIEW_TTY=$(hub_tty "$AI_SESSIONS_VIEW_PANE")
+    hub_focus "$HUB_PANE"
     trap hub_cleanup EXIT HUP
 
     # fzf's own scheme is dark: its grey cursor row swallowed the dim status
@@ -437,7 +438,7 @@ hub() {
         --bind "enter:execute-silent($SELF enter {1})" \
         --bind "ctrl-r:reload($SELF list compact)" >/dev/null
 
-    [[ -n ${HUB_RETURN_TAB:-} ]] && "$WEZTERM" cli activate-tab --tab-id "$HUB_RETURN_TAB"
+    hub_return
 }
 
 # ── jump ─────────────────────────────────────────────────────────────────────
@@ -466,6 +467,7 @@ jump() {
     tab=$(tab_of "$pane")
     [[ -n $tab ]] && run "$WEZTERM" cli activate-tab --tab-id "$tab"
     run "$WEZTERM" cli activate-pane --pane-id "$pane"
+    [[ ${HUB_MUX:-} == tmux ]] && run open -a WezTerm
 }
 
 case $cmd in

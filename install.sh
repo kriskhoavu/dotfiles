@@ -219,6 +219,22 @@ install_wezterm() {
 }
 
 # ============================================
+# Ghostty
+# ============================================
+install_ghostty() {
+    log_info "Installing Ghostty config..."
+    backup_if_exists "$HOME/.config/ghostty"
+    mkdir -p "$HOME/.config"
+    ln -sfn "$DOTFILES_DIR/ghostty" "$HOME/.config/ghostty"
+    # The palette in use; tmux/scripts/toggle-theme.sh moves this link.
+    local theme=dark
+    [ "$(cat "$HOME/.config/kris-theme" 2>/dev/null)" = "light" ] && theme=light
+    ln -sfn "$HOME/.config/ghostty/themes/$theme" "$HOME/.config/kris-theme.ghostty"
+    log_info "Ghostty config linked!"
+    log_warn "Ctrl-Cmd-A/O/2/3/4 also need --tmux, --zsh and --wezterm (the hub scripts live there)."
+}
+
+# ============================================
 # AI agent hooks (status for the WezTerm agents hub)
 # ============================================
 # ~/.claude/settings.json and ~/.codex/hooks.json hold the user's own hooks
@@ -343,6 +359,7 @@ show_help() {
     echo "  --intellij  Install IntelliJ keymap"
     echo "  --iterm2    Install iTerm2 config (macOS only)"
     echo "  --wezterm   Install WezTerm config"
+    echo "  --ghostty   Install Ghostty config"
     echo "  --agents    Install claude/codex/opencode hooks for the agents hub"
     echo "  --hammerspoon Install Hammerspoon config (macOS only)"
     echo "  --help      Show this help message"
@@ -418,6 +435,12 @@ interactive_install() {
         install_wezterm
     fi
 
+    read -p "Install Ghostty config? [Y/n] " -n 1 -r
+    echo
+    if [[ $REPLY =~ ^[Yy]$ ]] || [[ -z $REPLY ]]; then
+        install_ghostty
+    fi
+
     read -p "Install AI agent hooks (claude/codex/opencode)? [Y/n] " -n 1 -r
     echo
     if [[ $REPLY =~ ^[Yy]$ ]] || [[ -z $REPLY ]]; then
@@ -455,6 +478,7 @@ while [[ $# -gt 0 ]]; do
             install_intellij
             install_iterm2
             install_wezterm
+            install_ghostty
             install_agents
             install_hammerspoon
             shift
@@ -497,6 +521,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --wezterm)
             install_wezterm
+            shift
+            ;;
+        --ghostty)
+            install_ghostty
             shift
             ;;
         --agents)

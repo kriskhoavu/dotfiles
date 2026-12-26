@@ -12,7 +12,7 @@
   .crumbs { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; color: var(--muted); }
   .crumb { background: var(--tile); border-radius: 6px; padding: 2px 8px; color: var(--text); }
   .crumb.todo { color: var(--muted); background: transparent; border: 0.5px dashed var(--line); }
-  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+  .tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 12px; }
   .tile { background: var(--tile); border-radius: 10px; padding: 10px 4px 8px; text-align: center; cursor: default; }
   .tile img { width: 36px; height: 36px; }
   .tile .name { margin-top: 2px; }
@@ -172,7 +172,7 @@ function render() {
   }).join("");
 
   $("footer").innerHTML = {
-    browse: `<span><span class="key">↵</span> open</span><span><span class="key">⌘1–4</span> pinned</span><span><span class="key">></span> actions</span><span><span class="key">⌘⌫</span> force quit</span><span><span class="key">esc</span> close</span>`,
+    browse: `<span><span class="key">↵</span> open</span><span><span class="key">⌘1–5</span> pinned</span><span><span class="key">></span> actions</span><span><span class="key">⌘⌫</span> force quit</span><span><span class="key">esc</span> close</span>`,
     actions: `<span><span class="key">↵</span> run</span><span><span class="key">esc</span> back</span>`,
     pickLeft: `<span><span class="key">↵</span> pick</span><span><span class="key">esc</span> back</span>`,
     pickRight: `<span><span class="key">↵</span> pick</span><span><span class="key">esc</span> back</span>`,

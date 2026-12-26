@@ -170,6 +170,14 @@ rollback_wezterm() {
 }
 
 # ============================================
+# Ghostty
+# ============================================
+rollback_ghostty() {
+    log_blue "Rolling back Ghostty config..."
+    rollback_config "$HOME/.config/ghostty" "Ghostty"
+}
+
+# ============================================
 # iTerm2 (plist + JSON profile)
 # ============================================
 rollback_iterm2() {
@@ -301,6 +309,14 @@ list_backups() {
         fi
     done
 
+    # Ghostty
+    for backup in "$HOME/.config/ghostty.backup."*; do
+        if [ -e "$backup" ]; then
+            echo "Ghostty:  $backup"
+            ((found++))
+        fi
+    done
+
     # iTerm2
     if [[ "$OSTYPE" == "darwin"* ]]; then
         for backup in "$HOME/Library/Preferences/com.googlecode.iterm2.plist.backup."*; do
@@ -340,6 +356,7 @@ show_help() {
     echo "  --intellij  Rollback IntelliJ config"
     echo "  --iterm2    Rollback iTerm2 config (macOS only)"
     echo "  --wezterm   Rollback WezTerm config"
+    echo "  --ghostty   Rollback Ghostty config"
     echo "  --list      List all available backups"
     echo "  --help      Show this help message"
 }
@@ -401,6 +418,12 @@ interactive_rollback() {
         rollback_wezterm
     fi
 
+    read -p "Rollback Ghostty config? [y/N] " -n 1 -r
+    echo
+    if [[ $REPLY =~ ^[Yy]$ ]]; then
+        rollback_ghostty
+    fi
+
     if [[ "$OSTYPE" == "darwin"* ]]; then
         read -p "Rollback iTerm2 config? [y/N] " -n 1 -r
         echo
@@ -431,6 +454,7 @@ while [[ $# -gt 0 ]]; do
             rollback_vscode
             rollback_intellij
             rollback_wezterm
+            rollback_ghostty
             [[ "$OSTYPE" == "darwin"* ]] && rollback_iterm2
             shift
             ;;
@@ -468,6 +492,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --iterm2)
             rollback_iterm2
+            shift
+            ;;
+        --ghostty)
+            rollback_ghostty
             shift
             ;;
         --wezterm)

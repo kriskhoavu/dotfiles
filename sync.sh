@@ -115,6 +115,20 @@ sync_intellij() {
 }
 
 # ============================================
+# Ghostty - Already symlinked, nothing to sync
+# ============================================
+sync_ghostty() {
+    log_info "Checking Ghostty config..."
+
+    if [ -L "$HOME/.config/ghostty" ]; then
+        log_info "  ghostty config is symlinked - auto-synced!"
+    elif [ -d "$HOME/.config/ghostty" ]; then
+        rsync -av --exclude='.DS_Store' "$HOME/.config/ghostty/" "$DOTFILES_DIR/ghostty/"
+        log_info "  ✓ ghostty config synced"
+    fi
+}
+
+# ============================================
 # WezTerm - Already symlinked, nothing to sync
 # ============================================
 sync_wezterm() {
@@ -269,6 +283,7 @@ show_help() {
     echo "  --intellij  Sync IntelliJ keymaps and plugins"
     echo "  --iterm2    Sync iTerm2 settings"
     echo "  --wezterm   Sync WezTerm config"
+    echo "  --ghostty   Sync Ghostty config"
     echo "  --help      Show this help message"
     echo ""
     echo "After syncing, commit and push your changes:"
@@ -290,6 +305,7 @@ sync_all() {
     sync_vscode
     sync_intellij
     sync_wezterm
+    sync_ghostty
     [[ "$OSTYPE" == "darwin"* ]] && sync_iterm2
     
     echo ""
@@ -342,6 +358,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --iterm2)
             sync_iterm2
+            shift
+            ;;
+        --ghostty)
+            sync_ghostty
             shift
             ;;
         --wezterm)

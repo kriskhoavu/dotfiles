@@ -1,5 +1,5 @@
 -- A WezTerm tab that runs one tool: \2 Diffview, \3 lazygit, \4 org git.
--- WezTerm's Ctrl+Cmd+<digit> starts nvim here with NVIM_TOOL_TAB=<digit>.
+-- WezTerm's (or, through tmux, Ghostty's) Ctrl+Cmd+<digit> starts nvim here with NVIM_TOOL_TAB=<digit>.
 -- When the tool closes and no file was opened from it, nvim quits, so the
 -- tab closes too.
 local M = {}

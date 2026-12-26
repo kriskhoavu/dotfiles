@@ -16,6 +16,9 @@ dotfiles/
 │   └── .tmux.conf
 ├── lazygit/        # Lazygit configuration
 │   └── config.yml  # Theme, file tree, side-by-side diffs via delta
+├── ghostty/        # Ghostty configuration; hubs run through tmux/scripts/hub.sh
+│   ├── config.ghostty
+│   └── themes/     # dark, light
 ├── vscode/         # VSCode configuration
 │   ├── settings.json
 │   ├── keybindings.json
@@ -53,7 +56,7 @@ chmod +x install.sh sync.sh
 
 ## Shortcut Help
 
-See [SHORTCUTS.md](SHORTCUTS.md) for the custom shortcut help center covering Neovim, Tmux, Git aliases, Zsh helpers, WezTerm, VSCode, and IntelliJ/IdeaVim.
+See [SHORTCUTS.md](SHORTCUTS.md) for the custom shortcut help center covering Neovim, Tmux, Git aliases, Zsh helpers, WezTerm, Ghostty, VSCode, and IntelliJ/IdeaVim.
 
 ## Sync Changes Back to Dotfiles
 
@@ -77,6 +80,7 @@ git add -A && git commit -m "Sync dotfiles" && git push
 ./install.sh --vim       # Only Vim/IdeaVim
 ./install.sh --zsh       # Only Zsh
 ./install.sh --tmux      # Only Tmux
+./install.sh --ghostty   # Only Ghostty
 ./install.sh --vscode    # Only VSCode
 ./install.sh --intellij  # Only IntelliJ
 ./install.sh --iterm2    # Only iTerm2 (macOS)

@@ -1,5 +1,6 @@
 #!/bin/bash
-# Overmind hub for Ctrl+Cmd+O (lua/hubs.lua): a tab listing every
+# Overmind hub for Ctrl+Cmd+O (WezTerm: lua/hubs.lua, Ghostty:
+# tmux/scripts/hub.sh): a tab listing every
 # process of every running overmind on the left, with a live view of the one
 # under the cursor on the right. The agents hub (ai-sessions.sh) with less to
 # find: each overmind is a tmux server of its own, one window per process.
@@ -20,6 +21,7 @@ export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$HOME/.local/bin:$PA
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 WEZTERM=${WEZTERM_EXECUTABLE_DIR:-/Applications/WezTerm.app/Contents/MacOS}/wezterm
 [[ -x $WEZTERM ]] || WEZTERM=/opt/homebrew/bin/wezterm
+source "${SELF%/*}/hub-mux.sh"
 SOCK_DIR="${TMUX_TMPDIR:-/tmp}/tmux-$(id -u)"
 STATE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/overmind-hub"
 VIEW_PREFIX=_ov_
@@ -164,7 +166,7 @@ view() {
         if view=$(view_session "$sock" "$session"); then
             printf '%s\n' "$sock" > "$keyfile.server"
             tmux -S "$sock" select-window -t "=$view:$win"
-            tmux -S "$sock" attach-session -t "=$view"
+            hub_attach "$sock" "=$view"
             printf '\e[H\e[2J'
             sleep 0.3
         else
@@ -269,13 +271,12 @@ kill_views() {
 }
 
 hub_cleanup() {
-    [[ -n ${OV_VIEW_PANE:-} ]] && "$WEZTERM" cli kill-pane --pane-id "$OV_VIEW_PANE" 2>/dev/null
+    [[ -n ${OV_VIEW_PANE:-} ]] && hub_kill "$OV_VIEW_PANE"
     rm -f "${OV_VIEW_KEY:-}" "${OV_VIEW_KEY:-}.server"
     kill_views
 }
 
-# The list pane. HUB_RETURN_TAB (from Lua) is activated before this tab
-# closes: closing the active tab makes WezTerm pick a neighbour.
+# The list pane.
 hub() {
     printf '\e]2;overmind\e\\'      # pane title; the Lua toggle looks for it
     kill_views            # leftovers from a hub that died with WezTerm
@@ -285,18 +286,17 @@ hub() {
     if [[ -z $rows ]]; then
         printf '\n  no overmind is running\n\n  press any key\n'
         read -r -n1 -s
-        [[ -n ${HUB_RETURN_TAB:-} ]] && "$WEZTERM" cli activate-tab --tab-id "$HUB_RETURN_TAB"
+        hub_return
         return
     fi
 
     mkdir -p "$STATE_DIR"
     export OV_VIEW_KEY OV_VIEW_PANE OV_VIEW_TTY
-    OV_VIEW_KEY="$STATE_DIR/view.$WEZTERM_PANE"
+    OV_VIEW_KEY="$STATE_DIR/view.${HUB_PANE#%}"
     printf '%s\n' "$rows" | head -1 | cut -f1 > "$OV_VIEW_KEY"
-    OV_VIEW_PANE=$("$WEZTERM" cli split-pane --right --percent $((100 - LIST_PERCENT)) \
-        --pane-id "$WEZTERM_PANE" -- "$SELF" view "$OV_VIEW_KEY")
-    OV_VIEW_TTY=$("$WEZTERM" cli list --format json | jq -r --argjson p "$OV_VIEW_PANE" '.[] | select(.pane_id == $p) | .tty_name')
-    "$WEZTERM" cli activate-pane --pane-id "$WEZTERM_PANE"
+    OV_VIEW_PANE=$(hub_split $((100 - LIST_PERCENT)) "$SELF" view "$OV_VIEW_KEY")
+    OV_VIEW_TTY=$(hub_tty "$OV_VIEW_PANE")
+    hub_focus "$HUB_PANE"
     trap hub_cleanup EXIT HUP
 
     # Same colours as the agents hub: fzf's own scheme is dark.
@@ -314,7 +314,7 @@ hub() {
         --bind "ctrl-d:execute('$SELF' stop {1})+reload('$SELF' list)" \
         --bind "ctrl-r:reload('$SELF' list)" >/dev/null
 
-    [[ -n ${HUB_RETURN_TAB:-} ]] && "$WEZTERM" cli activate-tab --tab-id "$HUB_RETURN_TAB"
+    hub_return
 }
 
 case $cmd in
@@ -322,7 +322,7 @@ case $cmd in
     hub)     hub ;;
     view)    view "${1:?keyfile}" ;;
     show)    show "${1:?key}" ;;
-    enter)   "$WEZTERM" cli activate-pane --pane-id "$OV_VIEW_PANE" ;;
+    enter)   hub_focus "$OV_VIEW_PANE" ;;
     restart) restart "${1:?key}" ;;
     stop)    stop "${1:?key}" ;;
     ticker)  ticker "${1:?port}" ;;

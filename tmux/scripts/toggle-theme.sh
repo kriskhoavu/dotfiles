@@ -5,6 +5,7 @@
 # answers OSC 11 from a cache, a running nvim cannot be told, and WezTerm only
 # re-reads on a file change. Each tool is then told its own way:
 #   WezTerm  touch its config; it re-reads the state on reload
+#   Ghostty  point the theme symlink at the other half, then SIGUSR2 (reload)
 #   tmux     source the theme file
 #   Neovim   :restart, the only way to pick up a new background
 #
@@ -14,6 +15,8 @@ set -uo pipefail
 
 STATE="$HOME/.config/kris-theme"
 WEZTERM_CONFIG="$HOME/.config/wezterm/wezterm.lua"
+GHOSTTY_THEMES="$HOME/.config/ghostty/themes"
+GHOSTTY_LINK="$HOME/.config/kris-theme.ghostty"
 
 DRY=0
 TARGET=""
@@ -42,6 +45,15 @@ if [[ -e $WEZTERM_CONFIG ]]; then
     (( DRY )) || touch "$WEZTERM_CONFIG"
 else
     echo "  (no config at $WEZTERM_CONFIG)"
+fi
+
+echo "── Ghostty ──"
+if [[ -d $GHOSTTY_THEMES ]]; then
+    echo "  $GHOSTTY_LINK -> $GHOSTTY_THEMES/$TARGET"
+    (( DRY )) || ln -sfn "$GHOSTTY_THEMES/$TARGET" "$GHOSTTY_LINK"
+    (( DRY )) || pkill -USR2 -x ghostty
+else
+    echo "  (no config at $GHOSTTY_THEMES)"
 fi
 
 echo "── tmux ──"

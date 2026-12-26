@@ -134,6 +134,24 @@ add-zsh-hook chpwd _set_wezterm_tab_title
 add-zsh-hook precmd _set_wezterm_tab_title  # also fire before every prompt, catches tmux attach
 _set_wezterm_tab_title  # Set on shell startup
 
+# Ghostty's Ctrl+Cmd+A / O / 2 / 3 / 4 at a prompt outside tmux. In tmux the
+# sequences never get here (user-keys in .tmux.conf).
+if [[ -z $TMUX ]]; then
+  function _hub_key() {
+    local what
+    case $KEYS in
+      *9001*) what=agents ;; *9002*) what=overmind ;;
+      *) what=${KEYS[-2]} ;;   # ESC [ 9 0 1 <digit> ~
+    esac
+    zle -I
+    ~/.config/tmux/scripts/hub.sh $what <$TTY   # not /dev/tty: tmux refuses it
+    zle reset-prompt
+  }
+  zle -N _hub_key
+  for _key in 9001 9002 9012 9013 9014; do bindkey "^[[${_key}~" _hub_key; done
+  unset _key
+fi
+
 # Load machine-local credentials (not tracked in git)
 [[ -f "$HOME/.creds.zsh" ]] && source "$HOME/.creds.zsh"
 export PATH="$HOME/.local/bin:$PATH"

@@ -1,0 +1,90 @@
+# Ghostty, set up like wezterm/. Linked to ~/.config/ghostty by install.sh --ghostty.
+# Check with: ghostty +validate-config    Reload: Cmd-Shift-,
+
+# ── Theme ────────────────────────────────────────────────────────────────────
+# A symlink to themes/dark or themes/light. tmux/scripts/toggle-theme.sh
+# (prefix + T) moves it and tells Ghostty to reload.
+config-file = ?~/.config/kris-theme.ghostty
+
+# ── Font ─────────────────────────────────────────────────────────────────────
+font-family = JetBrainsMono Nerd Font
+font-size = 14.3
+font-feature = -calt, -clig, -liga
+# Bold text in colours 0-7 uses 8-15, WezTerm's default (the zsh prompt is bold).
+bold-color = bright
+
+# ── Window ───────────────────────────────────────────────────────────────────
+macos-titlebar-style = tabs
+window-padding-x = 0
+window-padding-y = 4,0
+# The strip below the last row takes that row's colour, so tmux's bar reaches
+# the window's edge.
+window-padding-color = extend
+background-opacity-cells = true
+window-width = 160
+window-height = 45
+confirm-close-surface = false
+
+# Cmd-T starts at home; splits keep the current folder.
+working-directory = home
+tab-inherit-working-directory = false
+
+# ── Terminal ─────────────────────────────────────────────────────────────────
+# As WezTerm: .tmux.conf's overrides and remote hosts know this name.
+term = xterm-256color
+macos-option-as-alt = true
+cursor-style = underline
+cursor-style-blink = true
+# no-cursor: the integration turns the cursor into a bar at the prompt.
+shell-integration-features = no-cursor
+# tmux keeps the history; this serves panes without tmux.
+scrollback-limit-lines = 10000
+
+# ── Keys ─────────────────────────────────────────────────────────────────────
+# Option-arrows (word), Cmd-1..9 (tabs) and Ctrl-Cmd-F are Ghostty defaults.
+keybind = alt+enter=text:\x1b\r
+keybind = ctrl+cmd+shift+d=text:\\sd
+
+# Ctrl-C copies when text is selected, else interrupts. The selection is
+# cleared, so the next Ctrl-C interrupts.
+keybind = performable:ctrl+c=copy_to_clipboard
+selection-clear-on-copy = true
+
+# nvim <leader>1/2/3/9. <C-\><C-n> first, to work from insert and terminal mode.
+keybind = ctrl+1=text:\x1c\x0e\\1
+keybind = ctrl+2=text:\x1c\x0e\\2
+keybind = ctrl+3=text:\x1c\x0e\\3
+keybind = ctrl+9=text:\x1c\x0e\\9
+
+# Ctrl-Option-<digit> as CSI-u, for the tabs in nvim's floats (\4, \?).
+keybind = ctrl+alt+0=csi:48;7u
+keybind = ctrl+alt+1=csi:49;7u
+keybind = ctrl+alt+2=csi:50;7u
+keybind = ctrl+alt+3=csi:51;7u
+keybind = ctrl+alt+4=csi:52;7u
+keybind = ctrl+alt+5=csi:53;7u
+keybind = ctrl+alt+6=csi:54;7u
+keybind = ctrl+alt+7=csi:55;7u
+keybind = ctrl+alt+8=csi:56;7u
+keybind = ctrl+alt+9=csi:57;7u
+
+# Hubs and tool tabs. Ghostty cannot start a command from a key, so it sends a
+# private sequence: tmux (user-keys in .tmux.conf) or, at a prompt outside
+# tmux, zsh (.zshrc) runs tmux/scripts/hub.sh.
+keybind = ctrl+cmd+a=csi:9001~
+keybind = ctrl+cmd+o=csi:9002~
+keybind = ctrl+cmd+2=csi:9012~
+keybind = ctrl+cmd+3=csi:9013~
+keybind = ctrl+cmd+4=csi:9014~
+
+# Splits. resize_split counts pixels: about 5 cells each way.
+keybind = cmd+shift+enter=new_split:right
+keybind = cmd+alt+enter=new_split:down
+keybind = ctrl+cmd+arrow_left=goto_split:left
+keybind = ctrl+cmd+arrow_right=goto_split:right
+keybind = ctrl+cmd+arrow_up=goto_split:up
+keybind = ctrl+cmd+arrow_down=goto_split:down
+keybind = ctrl+cmd+shift+arrow_left=resize_split:left,45
+keybind = ctrl+cmd+shift+arrow_right=resize_split:right,45
+keybind = ctrl+cmd+shift+arrow_up=resize_split:up,95
+keybind = ctrl+cmd+shift+arrow_down=resize_split:down,95
