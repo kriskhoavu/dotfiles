@@ -23,4 +23,4 @@ palette = 14=#60f7f9
 palette = 15=#ffffff
 
 # A light see-through, no blur. A change of opacity needs a Ghostty restart.
-background-opacity = 0.92
+background-opacity = 0.97
