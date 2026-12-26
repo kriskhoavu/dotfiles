@@ -77,6 +77,12 @@ keybind = ctrl+cmd+2=csi:9012~
 keybind = ctrl+cmd+3=csi:9013~
 keybind = ctrl+cmd+4=csi:9014~
 
+# Quick terminal: drops from the top over any app, hides when it loses focus.
+# global: needs Accessibility (System Settings > Privacy & Security).
+keybind = global:ctrl+cmd+t=toggle_quick_terminal
+quick-terminal-size = 45%
+quick-terminal-animation-duration = 0.1
+
 # Splits. resize_split counts pixels: about 5 cells each way.
 keybind = cmd+shift+enter=new_split:right
 keybind = cmd+alt+enter=new_split:down
