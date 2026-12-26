@@ -196,29 +196,6 @@ install_intellij() {
 }
 
 # ============================================
-# WezTerm
-# ============================================
-install_wezterm() {
-    log_info "Installing WezTerm config..."
-    backup_if_exists "$HOME/.config/wezterm"
-    mkdir -p "$HOME/.config"
-    ln -sf "$DOTFILES_DIR/wezterm" "$HOME/.config/wezterm"
-    log_info "WezTerm config linked!"
-
-    # Install macOS Quick Action workflow
-    if [[ "$OSTYPE" == "darwin"* ]]; then
-        local workflow_name="Open in WezTerm.workflow"
-        local workflow_src="$DOTFILES_DIR/wezterm/$workflow_name"
-        local workflow_dst="$HOME/Library/Services/$workflow_name"
-        if [ -d "$workflow_src" ]; then
-            backup_if_exists "$workflow_dst"
-            cp -R "$workflow_src" "$workflow_dst"
-            log_info "  ✓ '$workflow_name' Quick Action installed"
-        fi
-    fi
-}
-
-# ============================================
 # Ghostty
 # ============================================
 install_ghostty() {
@@ -231,18 +208,18 @@ install_ghostty() {
     [ "$(cat "$HOME/.config/kris-theme" 2>/dev/null)" = "light" ] && theme=light
     ln -sfn "$HOME/.config/ghostty/themes/$theme" "$HOME/.config/kris-theme.ghostty"
     log_info "Ghostty config linked!"
-    log_warn "Ctrl-Cmd-A/O/2/3/4 also need --tmux, --zsh and --wezterm (the hub scripts live there)."
+    log_warn "Ctrl-Cmd-A/O/2/3/4 also need --tmux and --zsh."
 }
 
 # ============================================
-# AI agent hooks (status for the WezTerm agents hub)
+# AI agent hooks (status for the agents hub)
 # ============================================
 # ~/.claude/settings.json and ~/.codex/hooks.json hold the user's own hooks
 # too, so the fragments in agents/ are merged with jq, not symlinked: entries
 # mentioning ai-sessions.sh are dropped, then ours appended. Re-running is a
 # no-op and makes no backup.
 merge_hooks() {
-    local target="$1" fragment="$2" script="$HOME/.config/wezterm/scripts/ai-sessions.sh" tmp
+    local target="$1" fragment="$2" script="$HOME/.config/tmux/scripts/ai-sessions.sh" tmp
     mkdir -p "$(dirname "$target")"
     [ -s "$target" ] || echo '{}' > "$target"
     tmp=$(mktemp)
@@ -275,7 +252,7 @@ install_agents() {
     merge_hooks "$HOME/.claude/settings.json" "$DOTFILES_DIR/agents/claude-hooks.json"
     merge_hooks "$HOME/.codex/hooks.json" "$DOTFILES_DIR/agents/codex-hooks.json"
     log_warn "Codex only runs hooks it trusts: open codex and run /hooks once to approve them."
-    log_warn "Needs the WezTerm config linked (--wezterm); the hooks call ~/.config/wezterm/scripts/ai-sessions.sh."
+    log_warn "Needs the Tmux config linked (--tmux); the hooks call ~/.config/tmux/scripts/ai-sessions.sh."
 }
 
 # ============================================
@@ -358,7 +335,6 @@ show_help() {
     echo "  --vscode    Install VSCode config and extensions"
     echo "  --intellij  Install IntelliJ keymap"
     echo "  --iterm2    Install iTerm2 config (macOS only)"
-    echo "  --wezterm   Install WezTerm config"
     echo "  --ghostty   Install Ghostty config"
     echo "  --agents    Install claude/codex/opencode hooks for the agents hub"
     echo "  --hammerspoon Install Hammerspoon config (macOS only)"
@@ -429,12 +405,6 @@ interactive_install() {
         fi
     fi
 
-    read -p "Install WezTerm config? [Y/n] " -n 1 -r
-    echo
-    if [[ $REPLY =~ ^[Yy]$ ]] || [[ -z $REPLY ]]; then
-        install_wezterm
-    fi
-
     read -p "Install Ghostty config? [Y/n] " -n 1 -r
     echo
     if [[ $REPLY =~ ^[Yy]$ ]] || [[ -z $REPLY ]]; then
@@ -477,7 +447,6 @@ while [[ $# -gt 0 ]]; do
             install_vscode
             install_intellij
             install_iterm2
-            install_wezterm
             install_ghostty
             install_agents
             install_hammerspoon
@@ -517,10 +486,6 @@ while [[ $# -gt 0 ]]; do
             ;;
         --iterm2)
             install_iterm2
-            shift
-            ;;
-        --wezterm)
-            install_wezterm
             shift
             ;;
         --ghostty)

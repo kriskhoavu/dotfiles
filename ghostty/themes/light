@@ -1,4 +1,4 @@
-# The light palette of wezterm/lua/palette.lua. Keep the two the same.
+# The light palette. nvim/lua/ui/theme-mode.lua uses the same ground and hues.
 foreground = #111110
 background = #d8ccbf
 cursor-color = #c2552f

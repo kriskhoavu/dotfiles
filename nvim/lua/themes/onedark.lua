@@ -110,7 +110,7 @@ return {
             }, neotree_chrome),
         })
 
-        -- TUIs match WezTerm. This must run after onedark sets its own.
+        -- TUIs match Ghostty. This must run after onedark sets its own.
         if mode.is_light then
             vim.api.nvim_create_autocmd("ColorScheme", {
                 pattern = "onedark",

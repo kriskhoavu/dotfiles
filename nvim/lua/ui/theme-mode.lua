@@ -68,7 +68,7 @@ local light = {
 
     linenr_below = "#66291A",
 
-    -- ramp_0 must equal WezTerm's background: Normal is transparent.
+    -- ramp_0 must equal Ghostty's background: Normal is transparent.
     ramp_0 = "#d8ccbf",
     ramp_1 = "#d8cdbd",
     ramp_2 = "#d4c8b9",
@@ -83,7 +83,7 @@ local light = {
     syn_type = "#6c4600",
     syn_parameter = "#8a3d12",
 
-    -- WezTerm's light ANSI palette: One Light's hues were too faint.
+    -- Ghostty's light ANSI palette: One Light's hues were too faint.
     ansi = { "#252524", "#af0e1c", "#006609", "#6c4600", "#0051c2", "#702a92", "#065a5a", "#33332e" },
     brights = { "#3d3d3c", "#cb1020", "#00750a", "#845600", "#005de0", "#8634ae", "#076868", "#3f3d38" },
 }

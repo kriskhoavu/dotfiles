@@ -1,10 +1,9 @@
 #!/bin/bash
-# Agents hub for Ctrl+Cmd+A (WezTerm: lua/hubs.lua, Ghostty:
-# tmux/scripts/hub.sh): a tab listing every running
+# Agents hub for Ctrl+Cmd+A (hub.sh): a tmux session listing every running
 # claude/opencode/codex session on the left, with a live view of the one under
 # the cursor on the right. The view is a tmux client on a grouped session
 # (_av_<session>): same windows, own current window, so the real client never
-# moves. Agents outside tmux get a read-only mirror. Closing restores the tab
+# moves. Agents outside tmux are not listed. Closing goes back to the session
 # you came from and removes the grouped sessions.
 #
 # Agents are found by walking each pane's process tree; status comes from the
@@ -15,23 +14,19 @@
 #    asks each server for its TUI pid so the walk can continue through it.
 #  - `ps -o comm=` is the resolved path, and claude resolves to
 #    .../claude/versions/<ver>. Adding `args=` truncates comm to 16 chars.
-#  - WEZTERM_EXECUTABLE inside a pane is wezterm-gui, which has no `cli`.
 #  - tmux prints a tab in -F output as "_"; formats here use |.
 #  - With grouped sessions `display-message -c` reports the wrong session.
 #  - Hooks must never print: Claude reads their stdout as a decision.
 #
-# Usage: ai-sessions.sh [-n] list [compact]|hub|view <keyfile>|show <key>|jump <key>|hook-claude|hook-codex|gc
-# Keys: wez:<pane_id>:<agent_pid> | tmux:<pane_id>:<agent_pid>
+# Usage: ai-sessions.sh [-n] list [compact]|hub|view <keyfile>|show <key>|hook-claude|hook-codex|gc
+# Keys: tmux:<pane_id>:<agent_pid>
 
 set -uo pipefail
 
-# The GUI and hooks come with a minimal PATH.
+# Hooks come with a minimal PATH.
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$HOME/.local/bin:$PATH"
 
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
-WEZTERM=${WEZTERM_EXECUTABLE_DIR:-/Applications/WezTerm.app/Contents/MacOS}/wezterm
-[[ -x $WEZTERM ]] || WEZTERM=/opt/homebrew/bin/wezterm
-source "${SELF%/*}/hub-mux.sh"
 STATE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/ai-sessions"
 VIEW_PREFIX=_av_               # grouped sessions that back the hub's view
 LIST_PERCENT=22
@@ -41,8 +36,6 @@ DRY=0
 [[ ${1:-} == "-n" ]] && { DRY=1; shift; }
 cmd=${1:-hub}
 shift || true
-
-run() { if (( DRY )); then printf '  would run  %s\n' "$*"; else "$@"; fi; }
 
 # ── agent matching ───────────────────────────────────────────────────────────
 
@@ -125,13 +118,12 @@ hook_from_stdin() {
 
 # ── discovery ────────────────────────────────────────────────────────────────
 
-# walk_tree <roots> <edges>. roots: kind\tid\tpid\ttty per pane (a wez pane
-# has no pid; the oldest process on its tty is used). edges: extra parent
+# walk_tree <roots> <edges>. roots: kind\tid\tpid per pane. edges: extra parent
 # links. Prints kind\tid\tagent_pid\tagent\tpids, pids being the agent and
 # its descendants (a status file may belong to a forked child).
 walk_tree() {
     local roots=$1 edges=$2
-    ps -axo pid=,ppid=,tty=,comm= | awk -v roots="$roots" -v edges="$edges" '
+    ps -axo pid=,ppid=,comm= | awk -v roots="$roots" -v edges="$edges" '
     function agent_of(c,   n, parts, b) {
         if (c ~ /Application Support\/Claude\/claude-code\// || c ~ /ChatGPT\.app/) return ""
         if (c ~ /\/\.local\/share\/claude\/versions\//) return "claude"
@@ -155,28 +147,20 @@ walk_tree() {
         FS = "\t"
         while ((getline l < roots) > 0) {
             split(l, r, "\t"); nr++
-            rk[nr] = r[1]; ri[nr] = r[2]; rp[nr] = r[3]; rt[nr] = r[4]
+            rk[nr] = r[1]; ri[nr] = r[2]; rp[nr] = r[3]
         }
         while ((getline l < edges) > 0) { split(l, e, " "); adopt[e[1]] = e[2] }
         FS = " "
     }
     {
         line = $0; sub(/^ +/, "", line)
-        match(line, /^[0-9]+ +[0-9]+ +[^ ]+ +/)
+        match(line, /^[0-9]+ +[0-9]+ +/)
         pid = $1; ppid = (pid in adopt) ? adopt[pid] : $2
-        pp[pid] = ppid; tty[pid] = $3; cm[pid] = substr(line, RLENGTH + 1)
+        cm[pid] = substr(line, RLENGTH + 1)
         children[ppid] = children[ppid] " " pid
     }
     END {
-        for (i = 1; i <= nr; i++) {
-            pid = rp[i]
-            if (pid == "") {
-                t = rt[i]; sub(/^\/dev\//, "", t); best = ""
-                for (p in tty) if (tty[p] == t && tty[pp[p]] != t && (best == "" || p + 0 < best + 0)) best = p
-                pid = best
-            }
-            if (pid != "") walk(rk[i], ri[i], pid)
-        }
+        for (i = 1; i <= nr; i++) walk(rk[i], ri[i], rp[i])
     }'
 }
 
@@ -190,11 +174,6 @@ short_path() {
     else
         echo "~/$rel"
     fi
-}
-
-url_to_path() {
-    local s=${1#file://}; s=${s#*/}; s=/$s
-    printf '%b' "${s//%/\\x}"
 }
 
 # COMPACT=1 is the narrow hub row.
@@ -233,38 +212,21 @@ nvim_edges() {
 
 # key\tsortkey\tdisplay, blocked first.
 list_agents() {
-    local tmp roots wezp tmuxp clients states edges
+    local tmp roots tmuxp states edges
     tmp=$(mktemp -d) || exit 1
-    roots=$tmp/roots; wezp=$tmp/wez; tmuxp=$tmp/tmux; clients=$tmp/clients; states=$tmp/states; edges=$tmp/edges
-    : > "$roots"; : > "$wezp"; : > "$tmuxp"; : > "$clients"; : > "$states"
+    roots=$tmp/roots; tmuxp=$tmp/tmux; states=$tmp/states; edges=$tmp/edges
+    : > "$roots"; : > "$tmuxp"; : > "$states"
     gc_state
     nvim_edges > "$edges"
 
     if tmux info &>/dev/null; then
-        tmux list-clients -F '#{client_tty}|#{session_name}' > "$clients"
         # grouped _av_ sessions repeat the real windows
-        tmux list-panes -a -F '#{pane_tty}|#{pane_id}|#{session_name}:#{window_index}.#{pane_index}|#{pane_pid}|#{pane_current_path}' \
-            | grep -v "^[^|]*|[^|]*|$VIEW_PREFIX" > "$tmuxp"
-        while IFS='|' read -r _ id _ pid _; do
-            printf 'tmux\t%s\t%s\t\n' "${id#%}" "$pid" >> "$roots"
+        tmux list-panes -a -F '#{pane_id}|#{session_name}:#{window_index}.#{pane_index}|#{pane_pid}|#{pane_current_path}' \
+            | grep -v "^[^|]*|$VIEW_PREFIX" > "$tmuxp"
+        while IFS='|' read -r id _ pid _; do
+            printf 'tmux\t%s\t%s\n' "${id#%}" "$pid" >> "$roots"
         done < "$tmuxp"
     fi
-
-    # window_id tab_id pane_id tty cwd tab_index window_count
-    # Not when WezTerm is closed: its cli would start a server of its own.
-    pgrep -qx wezterm-gui && "$WEZTERM" cli list --format json 2>/dev/null | jq -r '
-        . as $all
-        | ($all | map(.window_id) | unique | length) as $nw
-        | $all[] | . as $p
-        | ([$all[] | select(.window_id == $p.window_id) | .tab_id]
-           | reduce .[] as $t ([]; if index($t) == null then . + [$t] else . end)
-           | index($p.tab_id) + 1) as $ti
-        | [$p.window_id, $p.tab_id, $p.pane_id, $p.tty_name, ($p.cwd // ""), $ti, $nw] | @tsv' > "$wezp"
-    while IFS=$'\t' read -r _ _ pane tty _ _ _; do
-        [[ $pane == "${WEZTERM_PANE:-}" ]] && continue          # the hub itself
-        grep -q "^$tty|" "$clients" && continue                  # a tmux client; its panes come via tmux
-        printf 'wez\t%s\t\t%s\n' "$pane" "$tty" >> "$roots"
-    done < "$wezp"
 
     if (( DRY )); then
         echo "── roots ──"; cat "$roots"
@@ -279,19 +241,13 @@ list_agents() {
     jq -r '[(input_filename | sub(".*/"; "") | sub("\\.json$"; "")), .status // "unknown", .cwd // ""] | @tsv' \
         "$STATE_DIR"/*.json 2>/dev/null > "$states"
 
-    local kind id apid agent pids status cwd hcwd branch loc sortk win ti nw hit
+    local kind id apid agent pids status cwd hcwd branch loc sortk hit
     local -a rows=()
     while IFS=$'\t' read -r kind id apid agent pids; do
         status=unknown; hcwd=""
         hit=$(awk -F'\t' -v pids=",$pids," 'index(pids, "," $1 ",") { print; exit }' "$states")
         [[ -n $hit ]] && IFS=$'\t' read -r _ status hcwd <<<"$hit"
-        if [[ $kind == tmux ]]; then
-            IFS='|' read -r _ _ loc _ cwd < <(awk -F'|' -v id="%$id" '$2 == id' "$tmuxp")
-        else
-            IFS=$'\t' read -r win _ _ _ cwd ti nw < <(awk -F'\t' -v id="$id" '$3 == id' "$wezp")
-            cwd=$(url_to_path "$cwd")
-            loc="tab $ti"; [[ ${nw:-1} -gt 1 ]] && loc="w$win $loc"
-        fi
+        IFS='|' read -r _ loc _ cwd < <(awk -F'|' -v id="%$id" '$1 == id' "$tmuxp")
         [[ -n $hcwd ]] && cwd=$hcwd
         branch=""   # the compact hub row has no branch column
         [[ ${COMPACT:-0} == 1 ]] || branch=$(git -C "$cwd" branch --show-current 2>/dev/null)
@@ -305,10 +261,6 @@ list_agents() {
 
 # ── hub ──────────────────────────────────────────────────────────────────────
 
-tab_of() {
-    "$WEZTERM" cli list --format json | jq -r --argjson p "$1" '.[] | select(.pane_id == $p) | .tab_id'
-}
-
 # The grouped session for a tmux pane, created on first use.
 view_session() {
     local session view
@@ -319,17 +271,13 @@ view_session() {
     echo "$view"
 }
 
-# Put the agent under the cursor into the view pane. tmux agents switch the
-# viewer's client; anything else detaches it so view() mirrors text instead.
+# Put the agent under the cursor into the view pane. The viewer's client
+# switches to that agent's grouped session.
 show() {
-    local key=$1 kind id view
-    IFS=: read -r kind id _ <<<"$key"
+    local key=$1 id view
+    IFS=: read -r _ id _ <<<"$key"
     [[ -z ${AI_SESSIONS_VIEW_KEY:-} ]] && return 0
     printf '%s\n' "$key" > "$AI_SESSIONS_VIEW_KEY"
-    if [[ $kind != tmux ]]; then
-        [[ -n $(client_session "$AI_SESSIONS_VIEW_TTY") ]] && tmux detach-client -t "$AI_SESSIONS_VIEW_TTY"
-        return 0
-    fi
     view=$(view_session "$id") || return 1
     # current window is per session; active pane is shared, so left alone
     tmux select-window -t "$view:$(tmux display-message -p -t "%$id" '#{window_index}')"
@@ -344,40 +292,17 @@ client_session() {
     tmux list-clients -F '#{client_tty}|#{client_session}' 2>/dev/null | awk -F'|' -v t="$1" '$1 == t { print $2; exit }'
 }
 
-# The right pane: attached to a grouped session until show() detaches it,
-# otherwise a read-only mirror polled twice a second, repainted on change.
+# The right pane: a client on the grouped session of the agent in the key file.
 view() {
-    local keyfile=$1 key kind id view lines out frame prev=""
-    printf '\e]2;ai-sessions-view\e\\'
+    local keyfile=$1 id view
     while :; do
-        key=$(cat "$keyfile" 2>/dev/null)
-        IFS=: read -r kind id _ <<<"$key"
-        if [[ $kind == tmux ]]; then
-            view=$(view_session "$id") && hub_attach "$(tmux display-message -p -t "%$id" '#{socket_path}')" "=$view"
-            printf '\e[H\e[2J'
-            prev=""
-        elif [[ $kind == wez ]]; then
-            lines=$(tput lines 2>/dev/null || echo 40)
-            out=$("$WEZTERM" cli get-text --escapes --pane-id "$id" 2>/dev/null | tail -n $((lines - 2)))
-            frame="$key $lines"$'\n'"$out"
-            if [[ $frame != "$prev" ]]; then
-                printf '\e[H\e[2m  read-only mirror · Enter in the list jumps to the real pane\e[0m\n\n'
-                printf '%s\n\e[J' "$out"
-                prev=$frame
-            fi
-        fi
+        IFS=: read -r _ id _ < "$keyfile"
+        # env -u: tmux refuses to attach inside tmux
+        view=$(view_session "$id") &&
+            env -u TMUX tmux -S "${TMUX%%,*}" attach-session -t "=$view"
+        printf '\e[H\e[2J'
         sleep 0.5
     done
-}
-
-# Enter: keyboard to the view, or jump for an agent outside tmux.
-enter() {
-    local key=$1
-    if [[ $key == tmux:* && -n ${AI_SESSIONS_VIEW_PANE:-} ]]; then
-        hub_focus "$AI_SESSIONS_VIEW_PANE"
-    else
-        jump "$key"
-    fi
 }
 
 # Reloads the list until fzf is gone.
@@ -396,36 +321,38 @@ kill_views() {
 }
 
 hub_cleanup() {
-    [[ -n ${AI_SESSIONS_VIEW_PANE:-} ]] && hub_kill "$AI_SESSIONS_VIEW_PANE"
+    [[ -n ${AI_SESSIONS_VIEW_PANE:-} ]] && tmux kill-pane -t "$AI_SESSIONS_VIEW_PANE" 2>/dev/null
     rm -f "${AI_SESSIONS_VIEW_KEY:-}"
     kill_views
 }
 
+# Clients go back to where the hub was opened from.
+leave() { "${SELF%/*}/hub.sh" leave "$(tmux display-message -p -t "$TMUX_PANE" '#{session_name}')"; }
+
 # The list pane.
 hub() {
-    printf '\e]2;ai-sessions\e\\'      # pane title; the Lua toggle looks for it
     export COMPACT=1
-    kill_views            # leftovers from a hub that died with WezTerm
+    kill_views            # leftovers from a hub that died
 
     local rows
     rows=$("$SELF" list compact)
     if [[ -z $rows ]]; then
         printf '\n  no AI agent is running in any pane\n\n  press any key\n'
         read -r -n1 -s
-        hub_return
+        leave
         return
     fi
 
     export AI_SESSIONS_VIEW_KEY AI_SESSIONS_VIEW_PANE AI_SESSIONS_VIEW_TTY
-    AI_SESSIONS_VIEW_KEY="$STATE_DIR/view.${HUB_PANE#%}"
+    AI_SESSIONS_VIEW_KEY="$STATE_DIR/view.${TMUX_PANE#%}"
     printf '%s\n' "$rows" | head -1 | cut -f1 > "$AI_SESSIONS_VIEW_KEY"
-    AI_SESSIONS_VIEW_PANE=$(hub_split $((100 - LIST_PERCENT)) "$SELF" view "$AI_SESSIONS_VIEW_KEY")
-    AI_SESSIONS_VIEW_TTY=$(hub_tty "$AI_SESSIONS_VIEW_PANE")
-    hub_focus "$HUB_PANE"
+    AI_SESSIONS_VIEW_PANE=$(tmux split-window -h -d -l "$((100 - LIST_PERCENT))%" -t "$TMUX_PANE" \
+        -P -F '#{pane_id}' "$SELF" view "$AI_SESSIONS_VIEW_KEY")
+    AI_SESSIONS_VIEW_TTY=$(tmux display-message -p -t "$AI_SESSIONS_VIEW_PANE" '#{pane_tty}')
     trap hub_cleanup EXIT HUP
 
     # fzf's own scheme is dark: its grey cursor row swallowed the dim status
-    # text on the light ground. Light: ink on WezTerm's selection colour.
+    # text on the light ground. Light: ink on Ghostty's selection colour.
     local colors='header:dim'
     [[ $(cat "$HOME/.config/kris-theme" 2>/dev/null) == light ]] &&
         colors='light,bg+:#d3a184,fg+:#111110,hl:#5d2713,hl+:#5d2713,gutter:-1,pointer:#7a2318,prompt:#5d2713,header:#3d3d3c,info:#3d3d3c,separator:#bbb0a1'
@@ -435,39 +362,10 @@ hub() {
         --prompt '› ' --header 'enter → agent · esc close' --listen 0 --color "$colors" \
         --bind "start:execute-silent(nohup $SELF ticker \$FZF_PORT >/dev/null 2>&1 &)+pos(1)" \
         --bind "focus:execute-silent($SELF show {1})" \
-        --bind "enter:execute-silent($SELF enter {1})" \
+        --bind "enter:execute-silent($SELF enter)" \
         --bind "ctrl-r:reload($SELF list compact)" >/dev/null
 
-    hub_return
-}
-
-# ── jump ─────────────────────────────────────────────────────────────────────
-
-# Activate the agent's real WezTerm pane (and tmux window/pane).
-jump() {
-    local key=$1 kind id session client pane tab
-    IFS=: read -r kind id _ <<<"$key"
-    if [[ $kind == tmux ]]; then
-        session=$(tmux display-message -p -t "%$id" '#{session_name}') || return 1
-        run tmux select-window -t "%$id"
-        run tmux select-pane -t "%$id"
-        client=$(tmux list-clients -F '#{client_activity}|#{client_tty}|#{session_name}' | sort -rn \
-            | awk -F'|' -v s="$session" '$3 == s { print $2; exit }')
-        if [[ -z $client ]]; then
-            client=$(tmux list-clients -F '#{client_activity}|#{client_tty}|#{session_name}' | sort -rn \
-                | awk -F'|' -v v="$VIEW_PREFIX" 'index($3, v) != 1 { print $2; exit }')
-            [[ -z $client ]] && { run "$WEZTERM" cli spawn -- tmux attach -t "$session"; return; }
-            run tmux switch-client -c "$client" -t "$session"
-        fi
-        pane=$("$WEZTERM" cli list --format json | jq -r --arg t "$client" '.[] | select(.tty_name == $t) | .pane_id')
-    else
-        pane=$id
-    fi
-    [[ -z $pane ]] && return 1
-    tab=$(tab_of "$pane")
-    [[ -n $tab ]] && run "$WEZTERM" cli activate-tab --tab-id "$tab"
-    run "$WEZTERM" cli activate-pane --pane-id "$pane"
-    [[ ${HUB_MUX:-} == tmux ]] && run open -a WezTerm
+    leave
 }
 
 case $cmd in
@@ -475,11 +373,10 @@ case $cmd in
     hub)         hub ;;
     view)        view "${1:?keyfile}" ;;
     show)        show "${1:?key}" ;;
-    enter)       enter "${1:?key}" ;;
+    enter)       tmux select-pane -t "$AI_SESSIONS_VIEW_PANE" ;;
     ticker)      ticker "${1:?port}" ;;
-    jump)        jump "${1:?key}" ;;
     hook-claude) hook_from_stdin claude ;;
     hook-codex)  hook_from_stdin codex ;;
     gc)          gc_state ;;
-    *) echo "usage: ai-sessions.sh [-n] list [compact]|hub|show <key>|jump <key>|hook-claude|hook-codex|gc" >&2; exit 2 ;;
+    *) echo "usage: ai-sessions.sh [-n] list [compact]|hub|show <key>|hook-claude|hook-codex|gc" >&2; exit 2 ;;
 esac

@@ -2,9 +2,8 @@
 # Flip this config between light and dark.
 #
 # State is ~/.config/kris-theme (anything but "light" is dark). Not macOS: tmux
-# answers OSC 11 from a cache, a running nvim cannot be told, and WezTerm only
+# answers OSC 11 from a cache, a running nvim cannot be told, and Ghostty only
 # re-reads on a file change. Each tool is then told its own way:
-#   WezTerm  touch its config; it re-reads the state on reload
 #   Ghostty  point the theme symlink at the other half, then SIGUSR2 (reload)
 #   tmux     source the theme file
 #   Neovim   :restart, the only way to pick up a new background
@@ -14,7 +13,6 @@
 set -uo pipefail
 
 STATE="$HOME/.config/kris-theme"
-WEZTERM_CONFIG="$HOME/.config/wezterm/wezterm.lua"
 GHOSTTY_THEMES="$HOME/.config/ghostty/themes"
 GHOSTTY_LINK="$HOME/.config/kris-theme.ghostty"
 
@@ -37,14 +35,6 @@ echo "$current -> $TARGET"
 if (( ! DRY )); then
     mkdir -p "${STATE%/*}"
     printf '%s\n' "$TARGET" > "$STATE"
-fi
-
-echo "── WezTerm ──"
-if [[ -e $WEZTERM_CONFIG ]]; then
-    echo "  touching $WEZTERM_CONFIG"
-    (( DRY )) || touch "$WEZTERM_CONFIG"
-else
-    echo "  (no config at $WEZTERM_CONFIG)"
 fi
 
 echo "── Ghostty ──"

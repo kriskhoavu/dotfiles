@@ -110,15 +110,15 @@ ZSHRC_DIR="${${(%):-%x}:A:h}"
 [[ -f "$ZSHRC_DIR/git-stuff.zsh" ]] && source "$ZSHRC_DIR/git-stuff.zsh"
 [[ -f "$ZSHRC_DIR/navigation.zsh" ]] && source "$ZSHRC_DIR/navigation.zsh"
 
-# Dynamically set WezTerm tab title to current directory
-function _set_wezterm_tab_title() {
+# Tell the terminal the current directory
+function _report_cwd() {
   # Skip inside Neovim's terminal — it doesn't support OSC 7
   [[ -n "$NVIM" ]] && return
 
   local osc7
   local target_path="${1:-$PWD}"
 
-  # OSC 7: report cwd to WezTerm for the tab title and git status. Inside tmux
+  # OSC 7: new splits open in this folder. Inside tmux
   # it needs the DCS passthrough wrapper, or tmux eats it.
   if [ -n "$TMUX" ]; then
     osc7=$'\ePtmux;\e\e]7;file://'"$HOST$target_path"$'\a\e\\'
@@ -130,9 +130,9 @@ function _set_wezterm_tab_title() {
   print -rnP "%{${osc7}%}"
 }
 autoload -Uz add-zsh-hook
-add-zsh-hook chpwd _set_wezterm_tab_title
-add-zsh-hook precmd _set_wezterm_tab_title  # also fire before every prompt, catches tmux attach
-_set_wezterm_tab_title  # Set on shell startup
+add-zsh-hook chpwd _report_cwd
+add-zsh-hook precmd _report_cwd  # also fire before every prompt, catches tmux attach
+_report_cwd  # Set on shell startup
 
 # Ghostty's Ctrl+Cmd+A / O / 2 / 3 / 4 at a prompt outside tmux. In tmux the
 # sequences never get here (user-keys in .tmux.conf).

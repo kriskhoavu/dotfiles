@@ -162,14 +162,6 @@ rollback_intellij() {
 }
 
 # ============================================
-# WezTerm
-# ============================================
-rollback_wezterm() {
-    log_blue "Rolling back WezTerm config..."
-    rollback_config "$HOME/.config/wezterm" "WezTerm"
-}
-
-# ============================================
 # Ghostty
 # ============================================
 rollback_ghostty() {
@@ -301,14 +293,6 @@ list_backups() {
         done
     fi
     
-    # WezTerm
-    for backup in "$HOME/.config/wezterm.backup."*; do
-        if [ -e "$backup" ]; then
-            echo "WezTerm:  $backup"
-            ((found++))
-        fi
-    done
-
     # Ghostty
     for backup in "$HOME/.config/ghostty.backup."*; do
         if [ -e "$backup" ]; then
@@ -355,7 +339,6 @@ show_help() {
     echo "  --vscode    Rollback VSCode config"
     echo "  --intellij  Rollback IntelliJ config"
     echo "  --iterm2    Rollback iTerm2 config (macOS only)"
-    echo "  --wezterm   Rollback WezTerm config"
     echo "  --ghostty   Rollback Ghostty config"
     echo "  --list      List all available backups"
     echo "  --help      Show this help message"
@@ -412,12 +395,6 @@ interactive_rollback() {
         rollback_intellij
     fi
     
-    read -p "Rollback WezTerm config? [y/N] " -n 1 -r
-    echo
-    if [[ $REPLY =~ ^[Yy]$ ]]; then
-        rollback_wezterm
-    fi
-
     read -p "Rollback Ghostty config? [y/N] " -n 1 -r
     echo
     if [[ $REPLY =~ ^[Yy]$ ]]; then
@@ -453,7 +430,6 @@ while [[ $# -gt 0 ]]; do
             rollback_lazygit
             rollback_vscode
             rollback_intellij
-            rollback_wezterm
             rollback_ghostty
             [[ "$OSTYPE" == "darwin"* ]] && rollback_iterm2
             shift
@@ -496,10 +472,6 @@ while [[ $# -gt 0 ]]; do
             ;;
         --ghostty)
             rollback_ghostty
-            shift
-            ;;
-        --wezterm)
-            rollback_wezterm
             shift
             ;;
         --list)

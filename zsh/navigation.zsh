@@ -186,8 +186,8 @@ function itmux() {
 
   local target_path
   target_path=$(tmux display-message -p -t "$selected:" "#{pane_current_path}" 2>/dev/null)
-  if [[ -n "$target_path" ]] && typeset -f _set_wezterm_tab_title >/dev/null; then
-    _set_wezterm_tab_title "$target_path"
+  if [[ -n "$target_path" ]] && typeset -f _report_cwd >/dev/null; then
+    _report_cwd "$target_path"
   fi
 
   tmux attach-session -t "$selected"

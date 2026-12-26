@@ -56,7 +56,7 @@ chmod +x install.sh sync.sh
 
 ## Shortcut Help
 
-See [SHORTCUTS.md](SHORTCUTS.md) for the custom shortcut help center covering Neovim, Tmux, Git aliases, Zsh helpers, WezTerm, Ghostty, VSCode, and IntelliJ/IdeaVim.
+See [SHORTCUTS.md](SHORTCUTS.md) for the custom shortcut help center covering Neovim, Tmux, Git aliases, Zsh helpers, Ghostty, VSCode, and IntelliJ/IdeaVim.
 
 ## Sync Changes Back to Dotfiles
 

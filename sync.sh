@@ -129,30 +129,6 @@ sync_ghostty() {
 }
 
 # ============================================
-# WezTerm - Already symlinked, nothing to sync
-# ============================================
-sync_wezterm() {
-    log_info "Checking WezTerm config..."
-
-    if [ -L "$HOME/.config/wezterm" ]; then
-        log_info "  wezterm config is symlinked - auto-synced!"
-    else
-        rsync -av --exclude='.git' --exclude='.DS_Store' "$HOME/.config/wezterm/" "$DOTFILES_DIR/wezterm/"
-        log_info "  ✓ wezterm config synced"
-    fi
-
-    # Sync macOS Quick Action workflow
-    if [[ "$OSTYPE" == "darwin"* ]]; then
-        local workflow_name="Open in WezTerm.workflow"
-        local workflow_src="$HOME/Library/Services/$workflow_name"
-        if [ -d "$workflow_src" ]; then
-            rsync -av --delete --exclude='.DS_Store' "$workflow_src/" "$DOTFILES_DIR/wezterm/$workflow_name/"
-            log_info "  ✓ '$workflow_name' Quick Action synced"
-        fi
-    fi
-}
-
-# ============================================
 # iTerm2 - Sync from app to dotfiles (plist + JSON profile export)
 # ============================================
 sync_iterm2() {
@@ -282,7 +258,6 @@ show_help() {
     echo "  --vscode    Sync VSCode settings and extensions"
     echo "  --intellij  Sync IntelliJ keymaps and plugins"
     echo "  --iterm2    Sync iTerm2 settings"
-    echo "  --wezterm   Sync WezTerm config"
     echo "  --ghostty   Sync Ghostty config"
     echo "  --help      Show this help message"
     echo ""
@@ -304,7 +279,6 @@ sync_all() {
     sync_lazygit
     sync_vscode
     sync_intellij
-    sync_wezterm
     sync_ghostty
     [[ "$OSTYPE" == "darwin"* ]] && sync_iterm2
     
@@ -362,10 +336,6 @@ while [[ $# -gt 0 ]]; do
             ;;
         --ghostty)
             sync_ghostty
-            shift
-            ;;
-        --wezterm)
-            sync_wezterm
             shift
             ;;
         --help)

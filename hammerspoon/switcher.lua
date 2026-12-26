@@ -9,11 +9,10 @@ local M = {}
 -- Cmd-<key> opens or focuses the app, running or not. Pinned apps show only
 -- as their tile, not again in the window list.
 local PINNED = {
-  { key = "1", name = "WezTerm", bundleID = "com.github.wez.wezterm" },
+  { key = "1", name = "Ghostty", bundleID = "com.mitchellh.ghostty" },
   { key = "2", name = "Chrome", bundleID = "com.google.Chrome" },
   { key = "3", name = "Safari", bundleID = "com.apple.Safari" },
   { key = "4", name = "Claude", bundleID = "com.anthropic.claudefordesktop" },
-  { key = "5", name = "Ghostty", bundleID = "com.mitchellh.ghostty" },
 }
 
 -- Screen numbers in the split action, by name. Screens not listed follow, left to right.

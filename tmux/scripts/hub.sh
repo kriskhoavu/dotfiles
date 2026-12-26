@@ -1,7 +1,7 @@
 #!/bin/bash
 # Ctrl+Cmd+A / O / 2 / 3 / 4 for Ghostty, which cannot start a command from a
 # key: it sends a private sequence, and .tmux.conf (user-keys) or .zshrc runs
-# this. WezTerm does the same in wezterm/lua/hubs.lua, without tmux.
+# this.
 #
 #   agents, overmind  a session of its own (_hub_<name>), so its prefix and
 #                     status bar can be off and every key reaches the view.
@@ -14,7 +14,7 @@
 
 set -uo pipefail
 
-SCRIPTS="$HOME/.config/wezterm/scripts"
+SCRIPTS="$HOME/.config/tmux/scripts"
 PREFIX=_hub_
 what=${1:?agents|overmind|2|3|4|leave}
 client=${2:-}
@@ -53,7 +53,7 @@ hub() {
 
     if ! tmux has-session -t "=$hub" 2>/dev/null; then
         # -x -y: the script splits by percent before a client is attached.
-        tmux new-session -d -s "$hub" -n "$name" -x "$w" -y "$h" -c "$HOME" -e HUB_MUX=tmux "$SCRIPTS/$script" hub \; \
+        tmux new-session -d -s "$hub" -n "$name" -x "$w" -y "$h" -c "$HOME" "$SCRIPTS/$script" hub \; \
             set status off \; set prefix None \; set prefix2 None \; set key-table hub \; \
             set-hook -w window-layout-changed 'setw pane-border-status off' || return 1
     fi

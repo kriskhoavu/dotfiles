@@ -1,4 +1,4 @@
-# The dark palette of wezterm/lua/palette.lua. Keep the two the same.
+# The dark palette: iTerm2's "Kris" profile.
 foreground = #f6d6b2
 background = #151414
 cursor-color = #bbbbbb

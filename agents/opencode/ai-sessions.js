@@ -1,5 +1,5 @@
 // Writes this OpenCode session's status to ~/.cache/ai-sessions/<pid>.json
-// for the WezTerm agents hub. Linked into ~/.config/opencode/plugins/ by
+// for the agents hub (tmux/scripts/ai-sessions.sh). Linked into ~/.config/opencode/plugins/ by
 // install.sh. Both permission.updated and permission.asked are handled: the
 // pinned plugin types lag the runtime.
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs"

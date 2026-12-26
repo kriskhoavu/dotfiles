@@ -1,4 +1,4 @@
-# Ghostty, set up like wezterm/. Linked to ~/.config/ghostty by install.sh --ghostty.
+# Linked to ~/.config/ghostty by install.sh --ghostty.
 # Check with: ghostty +validate-config    Reload: Cmd-Shift-,
 
 # ── Theme ────────────────────────────────────────────────────────────────────
@@ -10,7 +10,7 @@ config-file = ?~/.config/kris-theme.ghostty
 font-family = JetBrainsMono Nerd Font
 font-size = 14.3
 font-feature = -calt, -clig, -liga
-# Bold text in colours 0-7 uses 8-15, WezTerm's default (the zsh prompt is bold).
+# Bold text in colours 0-7 uses 8-15 (the zsh prompt is bold).
 bold-color = bright
 
 # ── Window ───────────────────────────────────────────────────────────────────
@@ -30,7 +30,7 @@ working-directory = home
 tab-inherit-working-directory = false
 
 # ── Terminal ─────────────────────────────────────────────────────────────────
-# As WezTerm: .tmux.conf's overrides and remote hosts know this name.
+# Not xterm-ghostty: .tmux.conf's overrides and remote hosts know this name.
 term = xterm-256color
 macos-option-as-alt = true
 cursor-style = underline

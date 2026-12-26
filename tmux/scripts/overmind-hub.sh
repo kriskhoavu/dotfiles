@@ -1,6 +1,5 @@
 #!/bin/bash
-# Overmind hub for Ctrl+Cmd+O (WezTerm: lua/hubs.lua, Ghostty:
-# tmux/scripts/hub.sh): a tab listing every
+# Overmind hub for Ctrl+Cmd+O (hub.sh): a tmux session listing every
 # process of every running overmind on the left, with a live view of the one
 # under the cursor on the right. The agents hub (ai-sessions.sh) with less to
 # find: each overmind is a tmux server of its own, one window per process.
@@ -15,13 +14,10 @@
 
 set -uo pipefail
 
-# The GUI comes with a minimal PATH.
+# tmux may come with a minimal PATH.
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$HOME/.local/bin:$PATH"
 
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
-WEZTERM=${WEZTERM_EXECUTABLE_DIR:-/Applications/WezTerm.app/Contents/MacOS}/wezterm
-[[ -x $WEZTERM ]] || WEZTERM=/opt/homebrew/bin/wezterm
-source "${SELF%/*}/hub-mux.sh"
 SOCK_DIR="${TMUX_TMPDIR:-/tmp}/tmux-$(id -u)"
 STATE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/overmind-hub"
 VIEW_PREFIX=_ov_
@@ -160,13 +156,12 @@ client_session() {
 # file. show() detaches it to move to another overmind's server.
 view() {
     local keyfile=$1 sock session win view
-    printf '\e]2;overmind-view\e\\'
     while :; do
         IFS='|' read -r sock session win < "$keyfile"
         if view=$(view_session "$sock" "$session"); then
             printf '%s\n' "$sock" > "$keyfile.server"
             tmux -S "$sock" select-window -t "=$view:$win"
-            hub_attach "$sock" "=$view"
+            env -u TMUX tmux -S "$sock" attach-session -t "=$view"
             printf '\e[H\e[2J'
             sleep 0.3
         else
@@ -271,32 +266,34 @@ kill_views() {
 }
 
 hub_cleanup() {
-    [[ -n ${OV_VIEW_PANE:-} ]] && hub_kill "$OV_VIEW_PANE"
+    [[ -n ${OV_VIEW_PANE:-} ]] && tmux kill-pane -t "$OV_VIEW_PANE" 2>/dev/null
     rm -f "${OV_VIEW_KEY:-}" "${OV_VIEW_KEY:-}.server"
     kill_views
 }
 
+# Clients go back to where the hub was opened from.
+leave() { "${SELF%/*}/hub.sh" leave "$(tmux display-message -p -t "$TMUX_PANE" '#{session_name}')"; }
+
 # The list pane.
 hub() {
-    printf '\e]2;overmind\e\\'      # pane title; the Lua toggle looks for it
-    kill_views            # leftovers from a hub that died with WezTerm
+    kill_views            # leftovers from a hub that died
 
     local rows
     rows=$(list)
     if [[ -z $rows ]]; then
         printf '\n  no overmind is running\n\n  press any key\n'
         read -r -n1 -s
-        hub_return
+        leave
         return
     fi
 
     mkdir -p "$STATE_DIR"
     export OV_VIEW_KEY OV_VIEW_PANE OV_VIEW_TTY
-    OV_VIEW_KEY="$STATE_DIR/view.${HUB_PANE#%}"
+    OV_VIEW_KEY="$STATE_DIR/view.${TMUX_PANE#%}"
     printf '%s\n' "$rows" | head -1 | cut -f1 > "$OV_VIEW_KEY"
-    OV_VIEW_PANE=$(hub_split $((100 - LIST_PERCENT)) "$SELF" view "$OV_VIEW_KEY")
-    OV_VIEW_TTY=$(hub_tty "$OV_VIEW_PANE")
-    hub_focus "$HUB_PANE"
+    OV_VIEW_PANE=$(tmux split-window -h -d -l "$((100 - LIST_PERCENT))%" -t "$TMUX_PANE" \
+        -P -F '#{pane_id}' "$SELF" view "$OV_VIEW_KEY")
+    OV_VIEW_TTY=$(tmux display-message -p -t "$OV_VIEW_PANE" '#{pane_tty}')
     trap hub_cleanup EXIT HUP
 
     # Same colours as the agents hub: fzf's own scheme is dark.
@@ -314,7 +311,7 @@ hub() {
         --bind "ctrl-d:execute('$SELF' stop {1})+reload('$SELF' list)" \
         --bind "ctrl-r:reload('$SELF' list)" >/dev/null
 
-    hub_return
+    leave
 }
 
 case $cmd in
@@ -322,7 +319,7 @@ case $cmd in
     hub)     hub ;;
     view)    view "${1:?keyfile}" ;;
     show)    show "${1:?key}" ;;
-    enter)   hub_focus "$OV_VIEW_PANE" ;;
+    enter)   tmux select-pane -t "$OV_VIEW_PANE" ;;
     restart) restart "${1:?key}" ;;
     stop)    stop "${1:?key}" ;;
     ticker)  ticker "${1:?port}" ;;
