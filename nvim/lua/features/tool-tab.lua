@@ -38,8 +38,9 @@ function M.start(digit)
                     vim.api.nvim_create_autocmd({ "WinClosed", "TabClosed" }, {
                         callback = function()
                             vim.schedule(function()
+                                -- pcall: a changed buffer that is hidden stops qall with E37.
                                 if only_empty_buffer() then
-                                    vim.cmd("qall")
+                                    pcall(vim.cmd, "qall")
                                 end
                             end)
                         end,

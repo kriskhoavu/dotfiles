@@ -6,17 +6,21 @@
 # moves. Agents outside tmux are not listed. Closing goes back to the session
 # you came from and removes the grouped sessions.
 #
-# Agents are found by walking each pane's process tree; status comes from the
+# Agents are found by walking each pane's process tree. Status comes from the
 # agents' own hooks, written to $STATE_DIR/<agent pid>.json (see agents/).
+# The hooks run this script on every agent event, so that path starts as few
+# processes as it can. The list pane itself is in hub-common.sh.
 #
 # Traps, each the cause of a bug once:
-#  - Neovim 0.12 detaches its server (`nvim --embed`, ppid 1); nvim_edges()
+#  - Neovim 0.12 detaches its server (`nvim --embed`, ppid 1). nvim_edges()
 #    asks each server for its TUI pid so the walk can continue through it.
 #  - `ps -o comm=` is the resolved path, and claude resolves to
 #    .../claude/versions/<ver>. Adding `args=` truncates comm to 16 chars.
-#  - tmux prints a tab in -F output as "_"; formats here use |.
+#  - tmux prints a tab in -F output as "_". Formats here use |.
 #  - With grouped sessions `display-message -c` reports the wrong session.
 #  - Hooks must never print: Claude reads their stdout as a decision.
+#  - A hook killed between its temp file and the rename left the temp file
+#    behind, 137 of them. Hooks now write the state file in one write.
 #
 # Usage: ai-sessions.sh [-n] list [compact]|hub|view <keyfile>|show <key>|hook-claude|hook-codex|gc
 # Keys: tmux:<pane_id>:<agent_pid>
@@ -26,10 +30,10 @@ set -uo pipefail
 # Hooks come with a minimal PATH.
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:$HOME/.local/bin:$PATH"
 
-SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+SELF=${BASH_SOURCE[0]}
+[[ $SELF == /* ]] || SELF="$PWD/$SELF"
 STATE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/ai-sessions"
 VIEW_PREFIX=_av_               # grouped sessions that back the hub's view
-LIST_PERCENT=22
 REFRESH=3                      # seconds between list refreshes in the hub
 
 DRY=0
@@ -52,78 +56,116 @@ agent_of() {
     return 1
 }
 
-# ── state registry ───────────────────────────────────────────────────────────
+# ── hooks ────────────────────────────────────────────────────────────────────
 
-gc_state() {
-    local f pid now
-    [[ -d $STATE_DIR ]] || return 0
-    now=$(date +%s)
-    for f in "$STATE_DIR"/*.json; do
-        [[ -e $f ]] || continue
-        pid=${f##*/}; pid=${pid%.json}
-        if ! kill -0 "$pid" 2>/dev/null; then rm -f "$f"; continue; fi
-        # pids get reused; a day-old entry is stale
-        if (( now - $(jq -r '.ts // 0' "$f" 2>/dev/null || echo 0) > 86400 )); then rm -f "$f"; fi
-    done
-}
-
-# state_write <pid> <agent> <status> <cwd> <session_id>
-state_write() {
-    local pid=$1 agent=$2 status=$3 cwd=$4 sid=$5 tmp
-    mkdir -p "$STATE_DIR"
-    tmp=$(mktemp "$STATE_DIR/.$pid.XXXXXX") || return 1
-    jq -nc --arg a "$agent" --arg s "$status" --arg c "$cwd" --arg i "$sid" \
-        '{agent:$a, status:$s, ts:(now|floor), cwd:$c, session_id:$i}' > "$tmp" \
-        && mv -f "$tmp" "$STATE_DIR/$pid.json"
-}
-
-# The agent is an ancestor of the hook.
+# The agent is an ancestor of the hook. Sets AGENT_PID.
 agent_pid_of_caller() {
-    local pid=$PPID comm i
+    local pid=$PPID ppid comm i
     for i in 1 2 3 4 5 6 7 8 9 10; do
-        [[ $pid -le 1 ]] && break
-        comm=$(ps -o comm= -p "$pid" 2>/dev/null) || break
-        if agent_of "$comm" >/dev/null; then echo "$pid"; return 0; fi
-        pid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ') || break
+        (( pid > 1 )) || break
+        # One ps per level. comm is last: a column after it cuts it short.
+        read -r ppid comm < <(ps -o ppid=,comm= -p "$pid" 2>/dev/null) || break
+        if agent_of "$comm" >/dev/null; then AGENT_PID=$pid; return 0; fi
+        pid=$ppid
     done
     return 1
 }
 
-# Claude/Codex hook event on stdin → status file.
+# Claude/Codex hook event on stdin → status file. One jq does it all: it
+# prints nothing for an event that changes no status, "end" for SessionEnd,
+# else the file's content.
 hook_from_stdin() {
-    local agent=$1 json ev note status cwd sid pid
-    json=$(cat)
-    pid=$(agent_pid_of_caller) || exit 0
-    # One jq per hook, not four: this runs on every tool call. \x1f, not a
-    # tab, so an empty field does not collapse into the next.
-    IFS=$'\x1f' read -r ev note cwd sid < <(jq -r '[.hook_event_name, (.notification_type // .matcher // .message), .cwd, .session_id]
-        | map(. // "" | tostring | gsub("[\u001f\n]"; " ")) | join("\u001f")' <<<"$json")
-    case $ev in
-        SessionEnd)                              rm -f "$STATE_DIR/$pid.json"; exit 0 ;;
-        SessionStart|Stop|Interrupt)             status=idle ;;
-        UserPromptSubmit|PreToolUse|PostToolUse) status=working ;;
-        PermissionRequest)                       status=blocked ;;
-        Notification)
-            case $note in
-                *permission*|*needs_input*|*elicitation*) status=blocked ;;
-                *agent_completed*)                        status=done ;;
-                *idle*)                                   status=idle ;;
-                *)                                        exit 0 ;;
-            esac ;;
-        *) exit 0 ;;
-    esac
-    state_write "$pid" "$agent" "$status" "$cwd" "$sid"
+    local out file
+    out=$(jq -c --arg agent "$1" '
+        (.hook_event_name // "") as $ev
+        | (.notification_type // .matcher // .message // "" | tostring) as $note
+        | (if   $ev == "SessionEnd" then "end"
+           elif $ev | IN("SessionStart", "Stop", "Interrupt") then "idle"
+           elif $ev | IN("UserPromptSubmit", "PreToolUse", "PostToolUse") then "working"
+           elif $ev == "PermissionRequest" then "blocked"
+           elif $ev == "Notification" then
+               (if   $note | test("permission|needs_input|elicitation") then "blocked"
+                elif $note | test("agent_completed") then "done"
+                elif $note | test("idle") then "idle"
+                else empty end)
+           else empty end) as $status
+        | if $status == "end" then $status
+          else {agent: $agent, status: $status, ts: (now | floor),
+                cwd: (.cwd // "" | tostring), session_id: (.session_id // "" | tostring)} end' 2>/dev/null)
+    [[ -n $out ]] || exit 0
+    agent_pid_of_caller || exit 0
+    file="$STATE_DIR/$AGENT_PID.json"
+    if [[ $out == '"end"' ]]; then
+        rm -f "$file"
+        exit 0
+    fi
+    umask 077       # the file holds a path and a session id
+    [[ -d $STATE_DIR ]] || mkdir -p "$STATE_DIR"
+    # No temp file and rename: see the traps. A reader skips a half-written file.
+    printf '%s\n' "$out" > "$file"
     exit 0
+}
+
+# ── state registry ───────────────────────────────────────────────────────────
+
+# Sets STATES to pid\tstatus\tcwd per state file, and removes the files of
+# dead agents. One jq for every file, not one each. -R with fromjson?: a
+# file that does not parse must not hide the ones after it.
+read_states() {
+    local f pid status stale cwd
+    STATES=""
+    for f in "$STATE_DIR"/*.json; do
+        pid=${f##*/}; pid=${pid%.json}
+        [[ -e $f ]] && ! kill -0 "$pid" 2>/dev/null && rm -f "$f"
+    done
+    while IFS=$'\t' read -r pid status stale cwd; do
+        # pids get reused: a day-old entry is stale
+        if [[ $stale == 1 ]]; then rm -f "$STATE_DIR/$pid.json"; continue; fi
+        STATES+="$pid"$'\t'"$status"$'\t'"$cwd"$'\n'
+    done < <(jq -rR '(input_filename | sub(".*/"; "") | sub("\\.json$"; "")) as $pid
+        | (fromjson? // {ts: now})
+        | [$pid, .status // "unknown", (if now - (.ts // 0) > 86400 then 1 else 0 end), .cwd // ""]
+        | @tsv' "$STATE_DIR"/*.json 2>/dev/null)
 }
 
 # ── discovery ────────────────────────────────────────────────────────────────
 
-# walk_tree <roots> <edges>. roots: kind\tid\tpid per pane. edges: extra parent
-# links. Prints kind\tid\tagent_pid\tagent\tpids, pids being the agent and
-# its descendants (a status file may belong to a forked child).
+# Sets EDGES to "<server pid> <tui pid>" for each detached nvim server in the
+# ps table $1, cached in $STATE_DIR/nvim-ui.map. The RPC is capped: a server
+# in a prompt never answers.
+nvim_edges() {
+    local cache="$STATE_DIR/nvim-ui.map" old="" pid ppid comm s t tui socks
+    EDGES=""
+    [[ $1 == *nvim* ]] || return 0
+    [[ -r $cache ]] && old=$(< "$cache")
+    while read -r pid ppid comm; do
+        [[ $ppid == 1 && $comm == *nvim ]] || continue
+        tui=""
+        while read -r s t; do [[ $s == "$pid" ]] && tui=$t; done <<<"$old"
+        if [[ -z $tui ]] || ! kill -0 "$tui" 2>/dev/null; then
+            [[ $(ps -o args= -p "$pid" 2>/dev/null) == *" --embed"* ]] || continue
+            socks=("${TMPDIR:-/tmp}/nvim.$USER"/*/"nvim.$pid.0")
+            [[ -S ${socks[0]} ]] || continue
+            tui=$(perl -e 'alarm 2; exec @ARGV' nvim --server "${socks[0]}" \
+                --remote-expr 'nvim_get_chan_info(nvim_list_uis()[0].chan).client.attributes.pid' 2>/dev/null)
+            [[ $tui =~ ^[0-9]+$ ]] || continue
+        fi
+        EDGES+="$pid $tui"$'\n'
+    done <<<"$1"
+    if [[ ${EDGES%$'\n'} != "$old" ]]; then
+        [[ -d $STATE_DIR ]] || mkdir -p "$STATE_DIR"
+        printf '%s' "$EDGES" > "$cache"
+    fi
+}
+
+# The ps table on stdin, with PANES, STATES and EDGES in the environment. Walks
+# down from each pane's process to the first agent and prints
+# rank\tpane\tagent_pid\tagent\tstatus\ttarget\tlocation\tcwd, blocked first. The
+# status file may belong to a forked child of the agent, so its descendants
+# are looked up too.
 walk_tree() {
-    local roots=$1 edges=$2
-    ps -axo pid=,ppid=,comm= | awk -v roots="$roots" -v edges="$edges" '
+    awk -v view="$VIEW_PREFIX" '
+    # Mirrors agent_of() above.
     function agent_of(c,   n, parts, b) {
         if (c ~ /Application Support\/Claude\/claude-code\// || c ~ /ChatGPT\.app/) return ""
         if (c ~ /\/\.local\/share\/claude\/versions\//) return "claude"
@@ -137,246 +179,186 @@ walk_tree() {
         for (i = 1; i <= n; i++) out = out "," kids[i] descendants(kids[i])
         return out
     }
-    function walk(kind, id, pid,   a, n, kids, i) {
+    function found(p, pid, agent,   n, pids, i, s, cwd) {
+        s = "unknown"; cwd = path[p]
+        n = split(pid descendants(pid), pids, ",")
+        for (i = 1; i <= n; i++) if (pids[i] in status) {
+            s = status[pids[i]]
+            if (state_cwd[pids[i]] != "") cwd = state_cwd[pids[i]]
+            break
+        }
+        nrow++
+        sortkey[nrow] = (s in rank ? rank[s] : 4) " " agent " " loc[p]
+        row[nrow] = id[p] "\t" pid "\t" agent "\t" s "\t" target[p] "\t" loc[p] "\t" cwd
+    }
+    function walk(p, pid,   a, n, kids, i) {
         a = agent_of(cm[pid])
-        if (a != "") { print kind "\t" id "\t" pid "\t" a "\t" pid descendants(pid); return }
+        if (a != "") { found(p, pid, a); return }
         n = split(children[pid], kids, " ")
-        for (i = 1; i <= n; i++) walk(kind, id, kids[i])
+        for (i = 1; i <= n; i++) walk(p, kids[i])
     }
     BEGIN {
-        FS = "\t"
-        while ((getline l < roots) > 0) {
-            split(l, r, "\t"); nr++
-            rk[nr] = r[1]; ri[nr] = r[2]; rp[nr] = r[3]
+        rank["blocked"] = 0; rank["working"] = 1; rank["idle"] = 2; rank["done"] = 3
+        n = split(ENVIRON["PANES"], line, "\n")
+        for (i = 1; i <= n; i++) {
+            # grouped sessions repeat the real windows
+            if (split(line[i], f, "|") < 5 || index(f[4], view) == 1) continue
+            np++; id[np] = substr(f[1], 2); root[np] = f[2]; loc[np] = f[4]
+            session = f[4]; sub(/:[0-9]+\.[0-9]+$/, "", session)
+            target[np] = f[3] " " session
+            path[np] = substr(line[i], length(f[1] f[2] f[3] f[4]) + 5)    # may hold a |
         }
-        while ((getline l < edges) > 0) { split(l, e, " "); adopt[e[1]] = e[2] }
-        FS = " "
+        n = split(ENVIRON["STATES"], line, "\n")
+        for (i = 1; i < n; i++) { split(line[i], f, "\t"); status[f[1]] = f[2]; state_cwd[f[1]] = f[3] }
+        n = split(ENVIRON["EDGES"], line, "\n")
+        for (i = 1; i < n; i++) { split(line[i], f, " "); adopt[f[1]] = f[2] }
     }
     {
-        line = $0; sub(/^ +/, "", line)
-        match(line, /^[0-9]+ +[0-9]+ +/)
+        line0 = $0; sub(/^ +/, "", line0)
+        match(line0, /^[0-9]+ +[0-9]+ +/)
         pid = $1; ppid = (pid in adopt) ? adopt[pid] : $2
-        cm[pid] = substr(line, RLENGTH + 1)
+        cm[pid] = substr(line0, RLENGTH + 1)
         children[ppid] = children[ppid] " " pid
     }
     END {
-        for (i = 1; i <= nr; i++) walk(rk[i], ri[i], rp[i])
+        for (p = 1; p <= np; p++) walk(p, root[p])
+        # Sorted here: a few rows, and sort(1) is one more process per refresh.
+        for (i = 2; i <= nrow; i++)
+            for (j = i; j > 1 && sortkey[j] < sortkey[j - 1]; j--) {
+                t = sortkey[j]; sortkey[j] = sortkey[j - 1]; sortkey[j - 1] = t
+                t = row[j]; row[j] = row[j - 1]; row[j - 1] = t
+            }
+        for (i = 1; i <= nrow; i++) print substr(sortkey[i], 1, 1) "\t" row[i]
     }'
 }
 
+# Sets REPLY to parent/leaf, or ~/leaf directly under home.
 short_path() {
-    local rel=${1#"$HOME"} leaf parent
+    local rel=${1#"$HOME"} parent
     rel=${rel#/}
-    [[ -z $rel ]] && { echo "~"; return; }
-    if [[ $rel == */* ]]; then
-        leaf=${rel##*/}; parent=${rel%/*}; parent=${parent##*/}
-        echo "$parent/$leaf"
+    if [[ -z $rel ]]; then
+        REPLY="~"
+    elif [[ $rel == */* ]]; then
+        parent=${rel%/*}
+        REPLY="${parent##*/}/${rel##*/}"
     else
-        echo "~/$rel"
+        REPLY="~/$rel"
     fi
 }
 
-# COMPACT=1 is the narrow hub row.
-format_row() {
-    local status=$1 agent=$2 cwd=$3 branch=$4 loc=$5 c
-    case $status in
-        blocked) c=$'\e[31m' ;; working) c=$'\e[33m' ;; idle) c=$'\e[90m' ;; done) c=$'\e[32m' ;; *) c=$'\e[2m' ;;
-    esac
-    if [[ ${COMPACT:-0} == 1 ]]; then
-        printf '%s%s %-7s%s %-8s %s %s%s%s' \
-            "$c" "●" "$status" $'\e[0m' "$agent" "$cwd" $'\e[2m' "$loc" $'\e[0m'
-        return
-    fi
-    printf '%s%s %-8s%s · %-9s %-28s %s%-18s%s %s' \
-        "$c" "●" "$status" $'\e[0m' "$agent" "$cwd" $'\e[36m' "$branch" $'\e[0m' "$loc"
-}
-
-# "<server pid> <tui pid>" for each detached nvim server, cached in
-# $STATE_DIR/nvim-ui.map. The RPC is capped: a server in a prompt never answers.
-nvim_edges() {
-    local cache="$STATE_DIR/nvim-ui.map" pid tui sock keep=""
-    mkdir -p "$STATE_DIR"; touch "$cache"
-    while read -r pid; do
-        tui=$(awk -v p="$pid" '$1 == p { print $2; exit }' "$cache")
-        if [[ -z $tui ]] || ! kill -0 "$tui" 2>/dev/null; then
-            sock=$(ls "${TMPDIR:-/tmp}/nvim.$USER"/*/"nvim.$pid.0" 2>/dev/null | head -1)
-            [[ -z $sock ]] && continue
-            tui=$(perl -e 'alarm 2; exec @ARGV' nvim --server "$sock" \
-                --remote-expr 'nvim_get_chan_info(nvim_list_uis()[0].chan).client.attributes.pid' 2>/dev/null)
-            [[ $tui =~ ^[0-9]+$ ]] || continue
-        fi
-        keep+="$pid $tui"$'\n'
-    done < <(ps -axo pid=,ppid=,args= | awk '$2 == 1 && $3 ~ /nvim$/ && $4 == "--embed" { print $1 }')
-    printf '%s' "$keep" | tee "$cache"
-}
-
-# key\tsortkey\tdisplay, blocked first.
+# key\ttarget\tdisplay, blocked first. COMPACT=1 is the narrow hub row.
+# target is "<window id> <session>": what show() needs, so it asks tmux nothing.
+# The hub runs this every $REFRESH seconds: ps, jq, tmux and awk, and no
+# process per agent.
 list_agents() {
-    local tmp roots tmuxp states edges
-    tmp=$(mktemp -d) || exit 1
-    roots=$tmp/roots; tmuxp=$tmp/tmux; states=$tmp/states; edges=$tmp/edges
-    : > "$roots"; : > "$tmuxp"; : > "$states"
-    gc_state
-    nvim_edges > "$edges"
-
-    if tmux info &>/dev/null; then
-        # grouped _av_ sessions repeat the real windows
-        tmux list-panes -a -F '#{pane_id}|#{session_name}:#{window_index}.#{pane_index}|#{pane_pid}|#{pane_current_path}' \
-            | grep -v "^[^|]*|$VIEW_PREFIX" > "$tmuxp"
-        while IFS='|' read -r id _ pid _; do
-            printf 'tmux\t%s\t%s\n' "${id#%}" "$pid" >> "$roots"
-        done < "$tmuxp"
-    fi
+    local table rank pane apid agent status target loc cwd c branch
+    table=$(ps -axo pid=,ppid=,comm=)       # 60 ms, the slowest call: once
+    nvim_edges "$table"
+    read_states
+    export EDGES STATES PANES
+    PANES=$(tmux list-panes -a \
+        -F '#{pane_id}|#{pane_pid}|#{window_id}|#{session_name}:#{window_index}.#{pane_index}|#{pane_current_path}' 2>/dev/null)
 
     if (( DRY )); then
-        echo "── roots ──"; cat "$roots"
-        echo "── nvim server → tui ──"; cat "$edges"
-        echo "── agents (kind id agent_pid agent pids) ──"
-        walk_tree "$roots" "$edges"
-        rm -rf "$tmp"; return
+        echo "── panes (id pid window location path) ──"; printf '%s\n' "$PANES"
+        echo "── nvim server → tui ──"; printf '%s' "$EDGES"
+        echo "── agents (rank pane agent_pid agent status target location cwd) ──"
+        walk_tree <<<"$table"
+        return
     fi
 
-    # pid\tstatus\tcwd
-    # One jq for every state file, not one each.
-    jq -r '[(input_filename | sub(".*/"; "") | sub("\\.json$"; "")), .status // "unknown", .cwd // ""] | @tsv' \
-        "$STATE_DIR"/*.json 2>/dev/null > "$states"
-
-    local kind id apid agent pids status cwd hcwd branch loc sortk hit
-    local -a rows=()
-    while IFS=$'\t' read -r kind id apid agent pids; do
-        status=unknown; hcwd=""
-        hit=$(awk -F'\t' -v pids=",$pids," 'index(pids, "," $1 ",") { print; exit }' "$states")
-        [[ -n $hit ]] && IFS=$'\t' read -r _ status hcwd <<<"$hit"
-        IFS='|' read -r _ loc _ cwd < <(awk -F'|' -v id="%$id" '$1 == id' "$tmuxp")
-        [[ -n $hcwd ]] && cwd=$hcwd
-        branch=""   # the compact hub row has no branch column
-        [[ ${COMPACT:-0} == 1 ]] || branch=$(git -C "$cwd" branch --show-current 2>/dev/null)
-        case $status in blocked) sortk=0 ;; working) sortk=1 ;; idle) sortk=2 ;; done) sortk=3 ;; *) sortk=4 ;; esac
-        rows+=("$(printf '%s:%s:%s\t%s %s %s\t%s' "$kind" "$id" "$apid" "$sortk" "$agent" "$loc" \
-            "$(format_row "$status" "$agent" "$(short_path "$cwd")" "$branch" "$loc")")")
-    done < <(walk_tree "$roots" "$edges")
-    rm -rf "$tmp"
-    (( ${#rows[@]} )) && printf '%s\n' "${rows[@]}" | sort -t$'\t' -k2,2
+    while IFS=$'\t' read -r rank pane apid agent status target loc cwd; do
+        case $rank in
+            0) c=$'\e[31m' ;; 1) c=$'\e[33m' ;; 2) c=$'\e[90m' ;; 3) c=$'\e[32m' ;; *) c=$'\e[2m' ;;
+        esac
+        short_path "$cwd"
+        printf 'tmux:%s:%s\t%s\t' "$pane" "$apid" "$target"
+        if [[ ${COMPACT:-0} == 1 ]]; then
+            printf '%s● %-7s\e[0m %-8s %s \e[2m%s\e[0m\n' "$c" "$status" "$agent" "$REPLY" "$loc"
+        else
+            branch=$(git -C "$cwd" branch --show-current 2>/dev/null)
+            printf '%s● %-8s\e[0m · %-9s %-28s \e[36m%-18s\e[0m %s\n' "$c" "$status" "$agent" "$REPLY" "$branch" "$loc"
+        fi
+    done < <(walk_tree <<<"$table")
 }
 
 # ── hub ──────────────────────────────────────────────────────────────────────
 
-# The grouped session for a tmux pane, created on first use.
-view_session() {
-    local session view
-    session=$(tmux display-message -p -t "%$1" '#{session_name}') || return 1
-    session=${session#"$VIEW_PREFIX"}   # a shared pane may report the grouped session
-    view="$VIEW_PREFIX$session"
-    tmux has-session -t "=$view" 2>/dev/null || tmux new-session -d -t "$session" -s "$view" || return 1
-    echo "$view"
+# Sets VIEW to the grouped session of a real session.
+view_name() {
+    local session=${1#"$VIEW_PREFIX"}   # a shared pane may report the grouped session
+    VIEW="$VIEW_PREFIX$session"
 }
 
-# Put the agent under the cursor into the view pane. The viewer's client
-# switches to that agent's grouped session.
+# Put the agent under the cursor into the view pane: the view's client
+# switches to that agent's grouped session. $1 is the row's hidden columns,
+# key\ttarget. This runs on every cursor move: one tmux call.
 show() {
-    local key=$1 id view
-    IFS=: read -r _ id _ <<<"$key"
-    [[ -z ${AI_SESSIONS_VIEW_KEY:-} ]] && return 0
-    printf '%s\n' "$key" > "$AI_SESSIONS_VIEW_KEY"
-    view=$(view_session "$id") || return 1
-    # current window is per session; active pane is shared, so left alone
-    tmux select-window -t "$view:$(tmux display-message -p -t "%$id" '#{window_index}')"
-    case $(client_session "$AI_SESSIONS_VIEW_TTY") in
-        "$view") ;;
-        "")      ;;   # view() attaches on its next pass
-        *)       tmux switch-client -c "$AI_SESSIONS_VIEW_TTY" -t "$view" ;;
-    esac
+    local shown="" target window session
+    [[ -n ${HUB_VIEW_KEY:-} ]] || return 0
+    # fzf sends focus on every refresh too.
+    IFS= read -r shown 2>/dev/null < "$HUB_VIEW_KEY"
+    [[ $1 == "$shown" ]] && return 0
+    printf '%s\n' "$1" > "$HUB_VIEW_KEY"
+    target=${1#*$'\t'}; window=${target%% *}; session=${target#* }
+    view_name "$session"
+    # Current window is per session. The active pane is shared, so left alone.
+    go() { tmux select-window -t "=$VIEW:$window" \; switch-client -c "$HUB_VIEW_TTY" -t "=$VIEW" 2>/dev/null; }
+    # It fails for the first agent of a session, which has no grouped session
+    # yet, and while the view has no client: view() reads the key file.
+    go || { tmux new-session -d -t "$session" -s "$VIEW" 2>/dev/null && go; }
 }
 
-client_session() {
-    tmux list-clients -F '#{client_tty}|#{client_session}' 2>/dev/null | awk -F'|' -v t="$1" '$1 == t { print $2; exit }'
-}
-
-# The right pane: a client on the grouped session of the agent in the key file.
+# The right pane: a client on the grouped session of the agent in the key
+# file. Ends when the hub removes the key file.
 view() {
-    local keyfile=$1 id view
-    while :; do
+    local keyfile=$1 id window session
+    while [[ -r $keyfile ]]; do
         IFS=: read -r _ id _ < "$keyfile"
-        # env -u: tmux refuses to attach inside tmux
-        view=$(view_session "$id") &&
-            env -u TMUX tmux -S "${TMUX%%,*}" attach-session -t "=$view"
+        IFS='|' read -r window session < <(tmux display-message -p -t "%$id" '#{window_id}|#{session_name}' 2>/dev/null)
+        if [[ -n $session ]]; then
+            view_name "$session"
+            tmux has-session -t "=$VIEW" 2>/dev/null || tmux new-session -d -t "${VIEW#"$VIEW_PREFIX"}" -s "$VIEW"
+            tmux select-window -t "=$VIEW:$window"
+            # env -u: tmux refuses to attach inside tmux
+            env -u TMUX tmux -S "${TMUX%%,*}" attach-session -t "=$VIEW"
+        fi
         printf '\e[H\e[2J'
         sleep 0.5
     done
 }
 
-# Reloads the list until fzf is gone.
-ticker() {
-    local port=$1
-    while curl -s -o /dev/null -XPOST "localhost:$port" -d "reload($SELF list compact)"; do
-        sleep "$REFRESH"
-    done
-}
-
 kill_views() {
     local s
-    for s in $(tmux list-sessions -F '#{session_name}' 2>/dev/null | grep "^$VIEW_PREFIX"); do
-        tmux kill-session -t "=$s"
-    done
+    tmux list-sessions -f "#{m:$VIEW_PREFIX*,#{session_name}}" -F '#{session_name}' 2>/dev/null |
+        while IFS= read -r s; do tmux kill-session -t "=$s"; done
 }
-
-hub_cleanup() {
-    [[ -n ${AI_SESSIONS_VIEW_PANE:-} ]] && tmux kill-pane -t "$AI_SESSIONS_VIEW_PANE" 2>/dev/null
-    rm -f "${AI_SESSIONS_VIEW_KEY:-}"
-    kill_views
-}
-
-# Clients go back to where the hub was opened from.
-leave() { "${SELF%/*}/hub.sh" leave "$(tmux display-message -p -t "$TMUX_PANE" '#{session_name}')"; }
 
 # The list pane.
 hub() {
     export COMPACT=1
+    . "${SELF%/*}/hub-common.sh"
     kill_views            # leftovers from a hub that died
 
     local rows
-    rows=$("$SELF" list compact)
+    rows=$(list_agents)
     if [[ -z $rows ]]; then
-        printf '\n  no AI agent is running in any pane\n\n  press any key\n'
-        read -r -n1 -s
-        leave
+        hub_empty 'no AI agent is running in any pane'
         return
     fi
-
-    export AI_SESSIONS_VIEW_KEY AI_SESSIONS_VIEW_PANE AI_SESSIONS_VIEW_TTY
-    AI_SESSIONS_VIEW_KEY="$STATE_DIR/view.${TMUX_PANE#%}"
-    printf '%s\n' "$rows" | head -1 | cut -f1 > "$AI_SESSIONS_VIEW_KEY"
-    AI_SESSIONS_VIEW_PANE=$(tmux split-window -h -d -l "$((100 - LIST_PERCENT))%" -t "$TMUX_PANE" \
-        -P -F '#{pane_id}' "$SELF" view "$AI_SESSIONS_VIEW_KEY")
-    AI_SESSIONS_VIEW_TTY=$(tmux display-message -p -t "$AI_SESSIONS_VIEW_PANE" '#{pane_tty}')
-    trap hub_cleanup EXIT HUP
-
-    # fzf's own scheme is dark: its grey cursor row swallowed the dim status
-    # text on the light ground. Light: ink on Ghostty's selection colour.
-    local colors='header:dim'
-    [[ $(cat "$HOME/.config/kris-theme" 2>/dev/null) == light ]] &&
-        colors='light,bg+:#d3a184,fg+:#111110,hl:#5d2713,hl+:#5d2713,gutter:-1,pointer:#7a2318,prompt:#5d2713,header:#3d3d3c,info:#3d3d3c,separator:#bbb0a1'
-
-    # --track: a refresh may reorder rows; the cursor stays on its agent
-    printf '%s\n' "$rows" | fzf --ansi --delimiter $'\t' --with-nth 3.. --no-sort --track --layout reverse --info hidden \
-        --prompt '› ' --header 'enter → agent · esc close' --listen 0 --color "$colors" \
-        --bind "start:execute-silent(nohup $SELF ticker \$FZF_PORT >/dev/null 2>&1 &)+pos(1)" \
-        --bind "focus:execute-silent($SELF show {1})" \
-        --bind "enter:execute-silent($SELF enter)" \
-        --bind "ctrl-r:reload($SELF list compact)" >/dev/null
-
-    leave
+    # The first row's hidden columns: key and target.
+    local key=${rows%%$'\t'*} rest=${rows#*$'\t'}
+    hub_view "$key"$'\t'"${rest%%$'\t'*}" || return 1
+    hub_list "$rows" 3 'enter → agent · esc close'
 }
 
 case $cmd in
-    list)        [[ ${1:-} == compact ]] && export COMPACT=1; list_agents ;;
+    list)        [[ ${1:-} == compact ]] && COMPACT=1; list_agents ;;
     hub)         hub ;;
     view)        view "${1:?keyfile}" ;;
     show)        show "${1:?key}" ;;
-    enter)       tmux select-pane -t "$AI_SESSIONS_VIEW_PANE" ;;
-    ticker)      ticker "${1:?port}" ;;
     hook-claude) hook_from_stdin claude ;;
     hook-codex)  hook_from_stdin codex ;;
-    gc)          gc_state ;;
-    *) echo "usage: ai-sessions.sh [-n] list [compact]|hub|show <key>|hook-claude|hook-codex|gc" >&2; exit 2 ;;
+    gc)          read_states ;;
+    *) echo "usage: ai-sessions.sh [-n] list [compact]|hub|view <keyfile>|show <key>|hook-claude|hook-codex|gc" >&2; exit 2 ;;
 esac

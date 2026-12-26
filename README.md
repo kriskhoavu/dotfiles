@@ -13,7 +13,9 @@ dotfiles/
 ├── zsh/            # Zsh configuration
 │   └── .zshrc
 ├── tmux/           # Tmux configuration
-│   └── .tmux.conf
+│   ├── .tmux.conf
+│   ├── scripts/    # hub.sh (Ghostty's hub and tool keys), the two hubs, theme toggle
+│   └── themes/     # dark, light
 ├── lazygit/        # Lazygit configuration
 │   └── config.yml  # Theme, file tree, side-by-side diffs via delta
 ├── ghostty/        # Ghostty configuration; hubs run through tmux/scripts/hub.sh

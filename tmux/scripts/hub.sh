@@ -9,8 +9,12 @@
 #
 # The same key opens it, switches to it, or closes it.
 #
-# Usage: hub.sh agents|overmind|2|3|4 [client]     client: from the binding
+# Usage: hub.sh agents|overmind|2|3|4 [client session_id session window tool tools width height path]
 #        hub.sh leave <hub session>                the hub closed itself
+#
+# The binding passes the client and what it shows as formats ($HUB_CTX in
+# .tmux.conf): asking tmux for them took a call or more, 15 ms each, before
+# anything showed. .zshrc passes the first argument only.
 
 set -uo pipefail
 
@@ -18,81 +22,121 @@ SCRIPTS="$HOME/.config/tmux/scripts"
 PREFIX=_hub_
 what=${1:?agents|overmind|2|3|4|leave}
 client=${2:-}
+session_id=${3:-}       # $N: a session name may match another by prefix
+session=${4:-}
+window=${5:-}
+tool=${6:-}             # @tool of the window in front
+tools=${7:-}            # "<digit>=<window id> " per tool window of the session
+width=${8:-}
+height=${9:-}
+path=${10:-}
 
-of_client() { tmux display-message -p -c "$client" -t "$(tmux list-clients -F '#{client_name}|#{pane_id}' | awk -F'|' -v c="$client" '$1 == c { print $2; exit }')" "$1"; }
+# A server that loaded .tmux.conf before $HUB_CTX existed passes the client
+# only, until prefix + r. Ask tmux for the rest, in the same order.
+if [[ -n $client && -z $session_id ]]; then
+    IFS='|' read -r session_id session window tool tools width height path < <(tmux list-clients \
+        -f "#{==:#{client_name},$client}" \
+        -F '#{session_id}|#{session_name}|#{window_id}|#{@tool}|#{W:#{?@tool,#{@tool}=#{window_id} ,}}|#{client_width}|#{client_height}|#{pane_current_path}')
+fi
 
-# Every client on the hub goes back to where the hub was opened from. One that
-# attached from a plain shell detaches, which returns it to its prompt.
+# Where a client goes back to: an option on the hub session, one per client,
+# so two terminals on one hub each return to their own session. Sets REPLY.
+return_option() { REPLY="@hub_return_${1//[^A-Za-z0-9]/_}"; }
+
+# Every client on the hub goes back to where it opened the hub from. One that
+# attached from a plain shell, or whose session has gone, detaches.
 leave() {
-    local hub=$1 back c
-    back=$(tmux show-options -qv -t "=$hub:" @hub_return)
-    [[ -n $back ]] && ! tmux has-session -t "$back" 2>/dev/null && back=""
+    local hub=$1 c back
     while read -r c; do
-        if [[ -n $back ]]; then tmux switch-client -c "$c" -t "$back"; else tmux detach-client -t "$c"; fi
+        return_option "$c"
+        back=$(tmux show-options -qv -t "=$hub:" "$REPLY")
+        [[ -n $back ]] && tmux switch-client -c "$c" -t "$back" 2>/dev/null && continue
+        tmux detach-client -t "$c"
     done < <(tmux list-clients -t "=$hub" -F '#{client_name}' 2>/dev/null)
 }
 
 hub() {
-    local name=$1 hub="$PREFIX$1" script here="" back="" w h
+    local name=$1 hub="$PREFIX$1" script old="" back=$session_id panes
+    local -a create=() show
     case $name in agents) script=ai-sessions.sh ;; overmind) script=overmind-hub.sh ;; esac
-    if [[ -n $client ]]; then
-        here=$(of_client '#{session_name}')
-        back=$(of_client '#{session_id}')
-        read -r w h < <(of_client '#{client_width} #{client_height}')
-    else
-        read -r h w < <(stty size </dev/tty)
-    fi
 
-    if [[ $here == "$hub" ]]; then
+    if [[ $session == "$hub" ]]; then
         leave "$hub"
-        tmux kill-session -t "=$hub"
+        tmux kill-session -t "=$hub" 2>/dev/null
         return
     fi
     # From one hub to the other: closing goes back to the real session.
-    [[ $here == "$PREFIX"* ]] && back=$(tmux show-options -qv -t "=$here:" @hub_return)
+    if [[ $session == "$PREFIX"* ]]; then
+        old=$session
+        return_option "$client"
+        back=$(tmux show-options -qv -t "=$old:" "$REPLY")
+    fi
+    [[ -n $client ]] || read -r height width < <(stty size </dev/tty)
 
-    if ! tmux has-session -t "=$hub" 2>/dev/null; then
+    # A hub has two panes, the list and the view. With one pane it died, or it
+    # found nothing to list: start again. This also tells if the hub exists.
+    panes=$(tmux display-message -p -t "=$hub:" '#{window_panes}' 2>/dev/null)
+    if [[ $panes != 2 ]]; then
+        [[ -n $panes ]] && tmux kill-session -t "=$hub"
         # -x -y: the script splits by percent before a client is attached.
-        tmux new-session -d -s "$hub" -n "$name" -x "$w" -y "$h" -c "$HOME" "$SCRIPTS/$script" hub \; \
-            set status off \; set prefix None \; set prefix2 None \; set key-table hub \; \
-            set-hook -w window-layout-changed 'setw pane-border-status off' || return 1
+        # Every option names the hub: a bare "set" could hit the session the
+        # key came from. client-detached: a closed terminal must not leave the
+        # hub and its refresh loop running with nobody on it.
+        create=(new-session -d -s "$hub" -n "$name" -x "${width:-200}" -y "${height:-50}" -c "$HOME"
+            -e "HUB_SESSION=$hub" "$SCRIPTS/$script" hub \;
+            set-option -t "=$hub:" status off \;
+            set-option -t "=$hub:" prefix None \;
+            set-option -t "=$hub:" prefix2 None \;
+            set-option -t "=$hub:" key-table hub \;
+            set-hook -w -t "=$hub:" window-layout-changed 'setw pane-border-status off' \;
+            set-hook -t "=$hub:" client-detached
+            "if -F -t '=$hub:' '#{==:#{session_attached},0}' \"kill-session -t '=$hub'\"" \;)
     fi
-    tmux set-option -t "=$hub:" @hub_return "$back"
     if [[ -n $client ]]; then
-        tmux switch-client -c "$client" -t "=$hub"
+        return_option "$client"
+        show=(set-option -t "=$hub:" "$REPLY" "$back" \; switch-client -c "$client" -t "=$hub")
+        # The hub left behind closes, unless another client is on it.
+        [[ -n $old ]] && show+=(\; if -F -t "=$old:" '#{==:#{session_attached},0}' "kill-session -t '=$old'")
     else
-        tmux attach-session -t "=$hub"
+        show=(attach-session -t "=$hub")
     fi
+    # One tmux call for all of it. ${a[@]+...}: bash 3.2 calls an empty array unset.
+    tmux ${create[@]+"${create[@]}"} "${show[@]}"
 }
 
 tool() {
-    local digit=$1 name session window id path
+    local digit=$1 name target
     case $digit in 2) name=diffview ;; 3) name=lazygit ;; 4) name="org git" ;; esac
     if [[ -z $client ]]; then        # a plain shell: q in the tool comes back
         NVIM_TOOL_TAB=$digit nvim
         return
     fi
-    if [[ $(of_client '#{@tool}') == "$digit" ]]; then
-        tmux kill-window -t "$(of_client '#{window_id}')"      # tmux shows the last window
+    if [[ $tool == "$digit" ]]; then
+        tmux kill-window -t "$window"       # tmux shows the last window
         return
     fi
-    session=$(of_client '#{session_id}')
-    window=$(tmux list-windows -t "$session" -F '#{window_id} #{@tool}' | awk -v d="$digit" '$2 == d { print $1; exit }')
-    if [[ -n $window ]]; then
-        tmux select-window -t "$window"
+    if [[ " $tools" == *" $digit="* ]]; then
+        target=${tools#*"$digit="}
+        tmux select-window -t "${target%% *}"
         return
     fi
-    path=$(of_client '#{pane_current_path}')
-    # A login shell gives nvim the full PATH. @manual_name: nvim must not
-    # rename the window (nvim/lua/features/window-title.lua).
-    id=$(tmux new-window -P -F '#{window_id}' -t "$session:" -c "$path" -n "$name" \
-        -e NVIM_TOOL_TAB="$digit" "${SHELL:-/bin/zsh}" -lic 'exec nvim') || return 1
-    tmux set-option -w -t "$id" @tool "$digit" \; set-option -w -t "$id" @manual_name 1
+    # nvim itself, not through zsh: .zshrc took 0.3 s each time and 5 s the
+    # first. The tmux server has the PATH of the shell that started it. When
+    # the tools are not on it, a login shell finds them.
+    local run=(nvim)
+    { command -v nvim && command -v lazygit && command -v delta; } >/dev/null || run=("${SHELL:-/bin/zsh}" -lic 'exec nvim')
+    # The new window is the session's current one, so "$session_id:" is it.
+    # If new-window fails, tmux stops there and no other window is marked.
+    # @manual_name: nvim must not rename the window
+    # (nvim/lua/features/window-title.lua).
+    tmux new-window -t "$session_id:" -c "$path" -n "$name" -e NVIM_TOOL_TAB="$digit" "${run[@]}" \; \
+        set-option -w -t "$session_id:" @tool "$digit" \; \
+        set-option -w -t "$session_id:" @manual_name 1
 }
 
 case $what in
     agents|overmind) hub "$what" ;;
     2|3|4)           tool "$what" ;;
     leave)           leave "${2:?hub session}" ;;
-    *) echo "usage: hub.sh agents|overmind|2|3|4 [client] | leave <session>" >&2; exit 2 ;;
+    *) echo "usage: hub.sh agents|overmind|2|3|4 [client ...] | leave <session>" >&2; exit 2 ;;
 esac

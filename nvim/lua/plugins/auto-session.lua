@@ -3,7 +3,9 @@ return {
     lazy = false,
     -- Not in a tool tab (features/tool-tab.lua): a restored file kept nvim open
     -- after the tool closed, and the exit saved over the project's session.
-    enabled = vim.env.NVIM_TOOL_TAB == nil,
+    -- cond, not enabled: lazy.nvim treats a disabled plugin as removed, so
+    -- :Lazy clean in a tool tab would delete it.
+    cond = vim.env.NVIM_TOOL_TAB == nil,
     opts = {
         session_lens = { load_on_setup = false },
         suppressed_dirs = { "~/", "~/Downloads", "/tmp" },

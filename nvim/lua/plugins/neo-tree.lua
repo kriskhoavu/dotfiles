@@ -14,8 +14,13 @@ return {
             { "<leader>gs", "<cmd>Neotree toggle git_status left<cr>", silent = true, desc = "Toggle Git status tree" },
         },
         -- Load early only when it opens at start. `nvim file` skips its ~60ms.
+        -- So does a tool tab: the tool covers the tree, and the VimEnter
+        -- autocmd below, which opens it, is only made when this loads.
         init = function()
             local arg = vim.fn.argv(0)
+            if vim.env.NVIM_TOOL_TAB then
+                return
+            end
             if vim.fn.argc() == 0 or vim.fn.isdirectory(arg) == 1 then
                 require("lazy").load({ plugins = { "neo-tree.nvim" } })
             end
