@@ -129,41 +129,6 @@ sync_ghostty() {
 }
 
 # ============================================
-# iTerm2 - Sync from app to dotfiles (plist + JSON profile export)
-# ============================================
-sync_iterm2() {
-    log_info "Syncing iTerm2 settings..."
-    
-    if [[ "$OSTYPE" != "darwin"* ]]; then
-        log_warn "iTerm2 is macOS only. Skipping."
-        return
-    fi
-    
-    local iterm2_plist="$HOME/Library/Preferences/com.googlecode.iterm2.plist"
-    
-    # Sync the plist file (full preferences) - convert to XML for git-friendliness
-    if [ -f "$iterm2_plist" ]; then
-        plutil -convert xml1 -o "$DOTFILES_DIR/iterm2/com.googlecode.iterm2.plist" "$iterm2_plist"
-        log_info "  ✓ com.googlecode.iterm2.plist synced (converted to XML)"
-    else
-        log_warn "  iTerm2 plist not found at $iterm2_plist"
-    fi
-    
-    # Also note about JSON profiles for manual export
-    log_info ""
-    log_info "  JSON profiles (for manual export):"
-    log_info "    iTerm2 → Profiles → Other Actions → Save Profile as JSON"
-    log_info "    Save to: $DOTFILES_DIR/iterm2/<ProfileName>.json"
-    log_info ""
-    log_info "  Existing files in dotfiles:"
-    ls -1 "$DOTFILES_DIR/iterm2/"* 2>/dev/null | while read -r f; do
-        log_info "    - $(basename "$f")"
-    done || log_warn "    (none found)"
-    
-    log_info "iTerm2 sync complete!"
-}
-
-# ============================================
 # Zsh - Already symlinked, nothing to sync
 # ============================================
 sync_zsh() {
@@ -257,7 +222,6 @@ show_help() {
     echo "  --lazygit   Sync Lazygit config"
     echo "  --vscode    Sync VSCode settings and extensions"
     echo "  --intellij  Sync IntelliJ keymaps and plugins"
-    echo "  --iterm2    Sync iTerm2 settings"
     echo "  --ghostty   Sync Ghostty config"
     echo "  --help      Show this help message"
     echo ""
@@ -280,7 +244,6 @@ sync_all() {
     sync_vscode
     sync_intellij
     sync_ghostty
-    [[ "$OSTYPE" == "darwin"* ]] && sync_iterm2
     
     echo ""
     log_info "All synced! Don't forget to commit your changes."
@@ -328,10 +291,6 @@ while [[ $# -gt 0 ]]; do
             ;;
         --intellij)
             sync_intellij
-            shift
-            ;;
-        --iterm2)
-            sync_iterm2
             shift
             ;;
         --ghostty)

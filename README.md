@@ -28,9 +28,6 @@ dotfiles/
 ├── intellij/       # IntelliJ IDEA configuration
 │   ├── Kris.xml    # Custom keymap
 │   └── plugins.txt # List of installed plugins
-├── iterm2/         # iTerm2 configuration (macOS)
-│   ├── com.googlecode.iterm2.plist  # Full preferences
-│   └── *.json      # Profile exports (optional)
 ├── hammerspoon/    # macOS window-pair picker using Rectangle
 │   └── init.lua
 ├── install.sh      # Installation script
@@ -85,7 +82,6 @@ git add -A && git commit -m "Sync dotfiles" && git push
 ./install.sh --ghostty   # Only Ghostty
 ./install.sh --vscode    # Only VSCode
 ./install.sh --intellij  # Only IntelliJ
-./install.sh --iterm2    # Only iTerm2 (macOS)
 ./install.sh --hammerspoon # Searchable Rectangle window-pair shortcuts (macOS)
 ```
 
@@ -127,13 +123,6 @@ git add -A && git commit -m "Sync dotfiles" && git push
 
 - Copies `Kris.xml` keymap to IntelliJ keymaps directory
 - Plugins list provided for manual installation via Settings > Plugins
-
-### iTerm2 (macOS only)
-
-- Copies `com.googlecode.iterm2.plist` to `~/Library/Preferences/` (full settings)
-- Optional: JSON profile exports for manual import
-- Restart iTerm2 after installation for changes to take effect
-- Sync with `./sync.sh --iterm2` to save changes back to dotfiles
 
 ### Hammerspoon + Rectangle
 

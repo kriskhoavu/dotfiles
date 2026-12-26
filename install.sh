@@ -277,49 +277,6 @@ install_hammerspoon() {
 }
 
 # ============================================
-# iTerm2 (plist + JSON profile import)
-# ============================================
-install_iterm2() {
-    log_info "Installing iTerm2 config..."
-    
-    if [[ "$OSTYPE" != "darwin"* ]]; then
-        log_warn "iTerm2 is macOS only. Skipping."
-        return
-    fi
-    
-    local iterm2_plist="$HOME/Library/Preferences/com.googlecode.iterm2.plist"
-    local dotfiles_plist="$DOTFILES_DIR/iterm2/com.googlecode.iterm2.plist"
-    
-    # Install plist file (full preferences)
-    if [ -f "$dotfiles_plist" ]; then
-        backup_if_exists "$iterm2_plist"
-        cp "$dotfiles_plist" "$iterm2_plist"
-        log_info "  ✓ com.googlecode.iterm2.plist installed"
-        log_info "  Restart iTerm2 for changes to take effect"
-    else
-        log_warn "  No plist file found in $DOTFILES_DIR/iterm2/"
-    fi
-    
-    # Check for JSON profile files
-    local json_files=("$DOTFILES_DIR/iterm2/"*.json)
-    
-    if [ -e "${json_files[0]}" ]; then
-        log_info ""
-        log_info "Found iTerm2 JSON profiles:"
-        for f in "${json_files[@]}"; do
-            log_info "  - $(basename "$f")"
-        done
-        
-        log_warn ""
-        log_warn "To import JSON profiles (optional):"
-        log_info "  1. Open iTerm2 → Profiles"
-        log_info "  2. Other Actions → Import JSON Profiles"
-        log_info "  3. Select files from: $DOTFILES_DIR/iterm2/"
-        log_info "  4. Set your preferred profile as Default"
-    fi
-}
-
-# ============================================
 # Main
 # ============================================
 show_help() {
@@ -334,7 +291,6 @@ show_help() {
     echo "  --lazygit   Install Lazygit config"
     echo "  --vscode    Install VSCode config and extensions"
     echo "  --intellij  Install IntelliJ keymap"
-    echo "  --iterm2    Install iTerm2 config (macOS only)"
     echo "  --ghostty   Install Ghostty config"
     echo "  --agents    Install claude/codex/opencode hooks for the agents hub"
     echo "  --hammerspoon Install Hammerspoon config (macOS only)"
@@ -397,14 +353,6 @@ interactive_install() {
         install_intellij
     fi
     
-    if [[ "$OSTYPE" == "darwin"* ]]; then
-        read -p "Install iTerm2 config? [Y/n] " -n 1 -r
-        echo
-        if [[ $REPLY =~ ^[Yy]$ ]] || [[ -z $REPLY ]]; then
-            install_iterm2
-        fi
-    fi
-
     read -p "Install Ghostty config? [Y/n] " -n 1 -r
     echo
     if [[ $REPLY =~ ^[Yy]$ ]] || [[ -z $REPLY ]]; then
@@ -446,7 +394,6 @@ while [[ $# -gt 0 ]]; do
             install_lazygit
             install_vscode
             install_intellij
-            install_iterm2
             install_ghostty
             install_agents
             install_hammerspoon
@@ -482,10 +429,6 @@ while [[ $# -gt 0 ]]; do
             ;;
         --intellij)
             install_intellij
-            shift
-            ;;
-        --iterm2)
-            install_iterm2
             shift
             ;;
         --ghostty)

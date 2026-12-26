@@ -170,35 +170,6 @@ rollback_ghostty() {
 }
 
 # ============================================
-# iTerm2 (plist + JSON profile)
-# ============================================
-rollback_iterm2() {
-    log_blue "Rolling back iTerm2 config..."
-    
-    if [[ "$OSTYPE" != "darwin"* ]]; then
-        log_warn "iTerm2 is macOS only. Skipping."
-        return
-    fi
-    
-    local iterm2_plist="$HOME/Library/Preferences/com.googlecode.iterm2.plist"
-    
-    # Try to rollback plist from backup
-    if rollback_config "$iterm2_plist" "iTerm2 plist"; then
-        log_info "Restart iTerm2 for changes to take effect"
-    else
-        # Clear any old plist custom folder settings
-        defaults delete com.googlecode.iterm2 PrefsCustomFolder 2>/dev/null || true
-        defaults delete com.googlecode.iterm2 LoadPrefsFromCustomFolder 2>/dev/null || true
-        
-        log_info "To remove imported profiles:"
-        log_info "  1. Open iTerm2 → Profiles"
-        log_info "  2. Select the profile to remove"
-        log_info "  3. Click '-' button to delete"
-        log_warn "Restart iTerm2 for changes to take effect"
-    fi
-}
-
-# ============================================
 # List available backups
 # ============================================
 list_backups() {
@@ -300,16 +271,6 @@ list_backups() {
             ((found++))
         fi
     done
-
-    # iTerm2
-    if [[ "$OSTYPE" == "darwin"* ]]; then
-        for backup in "$HOME/Library/Preferences/com.googlecode.iterm2.plist.backup."*; do
-            if [ -e "$backup" ]; then
-                echo "iTerm2:   $backup"
-                ((found++))
-            fi
-        done
-    fi
     
     echo ""
     if [ $found -eq 0 ]; then
@@ -338,7 +299,6 @@ show_help() {
     echo "  --lazygit   Rollback Lazygit config"
     echo "  --vscode    Rollback VSCode config"
     echo "  --intellij  Rollback IntelliJ config"
-    echo "  --iterm2    Rollback iTerm2 config (macOS only)"
     echo "  --ghostty   Rollback Ghostty config"
     echo "  --list      List all available backups"
     echo "  --help      Show this help message"
@@ -400,14 +360,6 @@ interactive_rollback() {
     if [[ $REPLY =~ ^[Yy]$ ]]; then
         rollback_ghostty
     fi
-
-    if [[ "$OSTYPE" == "darwin"* ]]; then
-        read -p "Rollback iTerm2 config? [y/N] " -n 1 -r
-        echo
-        if [[ $REPLY =~ ^[Yy]$ ]]; then
-            rollback_iterm2
-        fi
-    fi
     
     echo ""
     log_info "Rollback complete!"
@@ -431,7 +383,6 @@ while [[ $# -gt 0 ]]; do
             rollback_vscode
             rollback_intellij
             rollback_ghostty
-            [[ "$OSTYPE" == "darwin"* ]] && rollback_iterm2
             shift
             ;;
         --git)
@@ -464,10 +415,6 @@ while [[ $# -gt 0 ]]; do
             ;;
         --intellij)
             rollback_intellij
-            shift
-            ;;
-        --iterm2)
-            rollback_iterm2
             shift
             ;;
         --ghostty)
