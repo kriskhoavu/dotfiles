@@ -18,7 +18,8 @@ macos-titlebar-style = tabs
 window-padding-x = 0
 window-padding-y = 4,0
 # The strip below the last row takes that row's colour, so tmux's bar reaches
-# the window's edge.
+# the window's edge. It must have no powerline glyphs and no
+# default background, or Ghostty skips it.
 window-padding-color = extend
 background-opacity-cells = true
 window-width = 160
