@@ -84,7 +84,6 @@ They are also centred at a ratio of the editor rather than a fixed size, share t
 | _(both)_   | Normal, Markdown      | Blocks run from the document's repository root.          | So relative paths like `deploy/docker/...` resolve the way the block intends, wherever Neovim was started. Outside a repo, the document's own folder is used. The float's title names the directory. |
 | `Q` or `✕` | Normal, runner window | Close the runner float.                                  | Works directly in terminal mode; the process keeps running in the background, and either way you are told when it is still going.                                                                    |
 | `\ml`      | Normal, Markdown      | Markdown list: background runner tasks.                  | Reopen running or finished task output.                                                                                                                                                              |
-| `\mp`      | Normal, Markdown      | Markdown preview: toggle the browser preview.            | Opens/stops browser preview.                                                                                                                                                                         |
 | `\mt`      | Normal, global        | Markdown toggle: turn Render Markdown on or off.         | Not `\mr`: the runner owns that in Markdown buffers.                                                                                                                                                 |
 
 ### Files, Search, Buffers
@@ -117,7 +116,7 @@ They are also centred at a ratio of the editor rather than a fixed size, share t
 | `d`, `D`, `c`, `C`, `s`, `S` | Normal, Visual | Delete/change/substitute without using clipboard.              | Uses the black-hole register by default.                                    |
 | `\p`                         | Normal         | Paste file: from Finder into Neo-tree.                         | Focus Neo-tree on target dir, copy file in Finder (Cmd+C), then press `\p`. |
 | `\ce`                        | Normal         | Copy error: copy the diagnostic to the clipboard.              | Put cursor on a diagnostic first.                                           |
-| `\ob`                        | Normal         | Open in browser: the current buffer (works in Neo-tree).       | Useful for local HTML and generated files.                                  |
+| `\ob`                        | Normal         | Open in browser: the current buffer (works in Neo-tree).       | Local HTML, and Markdown, which a Chrome extension renders.                 |
 | `\of`                        | Normal         | Open in Finder: reveal the current buffer (works in Neo-tree). | Selects files in Finder; opens directories directly.                        |
 
 ### Windows And Navigation
