@@ -261,7 +261,7 @@ Source: `zsh/navigation.zsh`
 
 ## Git Stuff
 
-Source: `zsh/git-stuff.zsh`, `git/.gitconfig`
+Source: `zsh/git-stuff.zsh`, `zsh/review.zsh`, `git/.gitconfig`
 
 ### Daily Flow
 
@@ -296,6 +296,28 @@ Source: `zsh/git-stuff.zsh`, `git/.gitconfig`
 | `grc` / `gra`  | Git rebase continue / abort: rebase continue / abort. | Rebase recovery.               |
 | `grshow`       | Git rebase show: show the current rebase patch.       | Inspect failed patch.          |
 | `gdiff`        | Git diff: local branch vs. its origin branch.         | Fetches first.                 |
+
+### Review a Branch
+
+`lgtm` checks the branch out in a worktree under `~/.local/share/lgtm`, so your own branch and its uncommitted changes stay as they are. Diffview shows what the branch changed since it split off. The right side is the real file, so `gd` and `gr` work there.
+
+| Command                | What it does                                             | How to use it                                                |
+|------------------------|----------------------------------------------------------|--------------------------------------------------------------|
+| `lgtm`                 | Pick a remote branch and review it in a new tmux window. | Inside a review, opens its diff again.                       |
+| `lgtm <branch> [base]` | Review that branch.                                      | The base is the remote's default branch unless you name one. |
+| `lgtm <number> [base]` | Review a pull request by number.                         | Bitbucket Data Center and GitHub.                            |
+| `lgtm done`            | Remove this review, or pick one to remove.               | Asks first when it holds changes or commits of yours.        |
+
+Keys in the review:
+
+| Shortcut            | What it does                                             | How to use it                                                                       |
+|---------------------|----------------------------------------------------------|-------------------------------------------------------------------------------------|
+| `j` / `k`, `Enter`  | Show a file's diff, go into it.                          | In the file list. `Tab` / `Shift-Tab` go to the next / previous file from anywhere. |
+| `Ctrl-h` / `Ctrl-l` | Move between the file list, the old and the new version. |                                                                                     |
+| `]c` / `[c`         | Next / previous change in the file.                      | In the diff.                                                                        |
+| `gf`                | Open the file itself, at the same line.                  | `\2` goes back to the review. Java LSP starts only here, not in the diff.           |
+| `\b`                | Hide or show the file list.                              |                                                                                     |
+| `q` or `Esc`        | Close the review.                                        | `lgtm` opens it again.                                                              |
 
 ### Tags, Stash, Reset
 

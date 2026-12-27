@@ -26,7 +26,17 @@ return {
             jdtls_java = "java"
         end
 
+        -- In a review (zsh/review.zsh) jdtls waits for a file opened with gf. It
+        -- imports the whole repo and leaves a Gradle daemon: gigabytes for a diff
+        -- that is only read.
+        local function in_review_diff()
+            return vim.env.NVIM_TOOL_TAB == "review" and require("diffview.lib").get_current_view() ~= nil
+        end
+
         local function setup_jdtls()
+            if in_review_diff() then
+                return
+            end
             -- No build.gradle/pom.xml: they root jdtls at a submodule.
             local root_markers = { "gradlew", "mvnw", "settings.gradle", "settings.gradle.kts", ".git" }
             local root_dir = vim.fs.root(0, root_markers)
@@ -179,6 +189,16 @@ return {
             pattern = "java",
             callback = setup_jdtls,
         })
+        if vim.env.NVIM_TOOL_TAB == "review" then
+            -- The diff loaded the file already, so gf fires no FileType.
+            vim.api.nvim_create_autocmd("BufEnter", {
+                callback = function(args)
+                    if vim.bo[args.buf].filetype == "java" then
+                        setup_jdtls()
+                    end
+                end,
+            })
+        end
 
         if vim.bo.filetype == "java" then
             setup_jdtls()

@@ -1,6 +1,7 @@
 -- A tmux window that runs one tool: \2 Diffview, \3 lazygit, \4 org git.
 -- Ghostty's Ctrl+Cmd+<digit> starts nvim here with NVIM_TOOL_TAB=<digit>
--- (tmux/scripts/hub.sh).
+-- (tmux/scripts/hub.sh). `lgtm` (zsh/review.zsh) starts it with "review" and
+-- LGTM_BASE, for a branch's diff.
 -- When the tool closes and no file was opened from it, nvim quits, so the
 -- window closes too.
 local M = {}
@@ -27,13 +28,25 @@ local function only_empty_buffer()
     return true
 end
 
-function M.start(digit)
+-- base...HEAD: from where the branch split off, as a pull request shows it.
+-- --imply-local: the right side is the real file, so LSP and edits work.
+function M.open_review()
+    require("lazy").load({ plugins = { "diffview.nvim" } })
+    vim.cmd.DiffviewOpen({ args = { vim.env.LGTM_BASE .. "...HEAD", "--imply-local" } })
+end
+
+function M.start(tool)
     vim.api.nvim_create_autocmd("VimEnter", {
         once = true,
         callback = function()
             vim.schedule(function()
-                vim.api.nvim_feedkeys(vim.keycode("<leader>" .. digit), "m", false)
+                if tool == "review" then
+                    M.open_review()
+                else
+                    vim.api.nvim_feedkeys(vim.keycode("<leader>" .. tool), "m", false)
+                end
                 -- Watch only after the tool is up, else the empty start quits.
+                -- Diffview is up as soon as its command returns.
                 vim.defer_fn(function()
                     vim.api.nvim_create_autocmd({ "WinClosed", "TabClosed" }, {
                         callback = function()
@@ -46,7 +59,7 @@ function M.start(digit)
                         end,
                         desc = "Tool tab: quit when the tool closes",
                     })
-                end, 500)
+                end, tool == "review" and 0 or 500)
             end)
         end,
     })

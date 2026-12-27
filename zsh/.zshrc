@@ -108,6 +108,7 @@ export DOCKER_MIN_API_VERSION=1.24
 ZSHRC_DIR="${${(%):-%x}:A:h}"
 [[ -f "$ZSHRC_DIR/development.zsh" ]] && source "$ZSHRC_DIR/development.zsh"
 [[ -f "$ZSHRC_DIR/git-stuff.zsh" ]] && source "$ZSHRC_DIR/git-stuff.zsh"
+[[ -f "$ZSHRC_DIR/review.zsh" ]] && source "$ZSHRC_DIR/review.zsh"
 [[ -f "$ZSHRC_DIR/navigation.zsh" ]] && source "$ZSHRC_DIR/navigation.zsh"
 
 # Tell the terminal the current directory
