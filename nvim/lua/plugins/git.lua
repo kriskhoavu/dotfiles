@@ -11,30 +11,16 @@ local function close_keys()
     }
 end
 
--- Skip directory lines: showing them folds, as Enter does.
-local function move_and_show_diff(key)
-    return function()
-        vim.cmd("normal! " .. vim.v.count1 .. key)
-        local view = require("diffview.lib").get_current_view()
-        local item = view and view.panel and view.panel:get_item_at_cursor()
-        if item and type(item.collapsed) ~= "boolean" and item ~= view.cur_entry then
-            view:set_file(item, false)
-        end
-    end
-end
-
 local function file_panel_keys()
     local keys = close_keys()
-    table.insert(keys, { "n", "j", move_and_show_diff("j"), { desc = "Next line, show its diff" } })
-    table.insert(keys, { "n", "k", move_and_show_diff("k"), { desc = "Previous line, show its diff" } })
-    -- j/k show the diff already, so Enter goes into it.
+    -- Diffview's own Enter shows the diff but stays in the list, as `o` and `l` do.
     table.insert(keys, {
         "n",
         "<cr>",
         function()
             require("diffview.actions").focus_entry()
         end,
-        { desc = "Go into the diff, or fold the directory" },
+        { desc = "Open the diff and go into it, or fold the directory" },
     })
     return keys
 end
