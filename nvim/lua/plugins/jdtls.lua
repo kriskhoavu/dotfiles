@@ -26,7 +26,7 @@ return {
             jdtls_java = "java"
         end
 
-        -- In a review (zsh/review.zsh) jdtls waits for a file opened with gf. It
+        -- In a review (zsh/lgtm.zsh) jdtls waits for a file opened with gf. It
         -- imports the whole repo and leaves a Gradle daemon: gigabytes for a diff
         -- that is only read.
         local function in_review_diff()

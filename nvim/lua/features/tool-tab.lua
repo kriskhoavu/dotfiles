@@ -1,6 +1,6 @@
 -- A tmux window that runs one tool: \2 Diffview, \3 lazygit, \4 org git.
 -- Ghostty's Ctrl+Cmd+<digit> starts nvim here with NVIM_TOOL_TAB=<digit>
--- (tmux/scripts/hub.sh). `lgtm` (zsh/review.zsh) starts it with "review" and
+-- (tmux/scripts/hub.sh). `lgtm` (zsh/lgtm.zsh) starts it with "review" and
 -- LGTM_BASE, for a branch's diff.
 -- When the tool closes and no file was opened from it, nvim quits, so the
 -- window closes too.
@@ -28,20 +28,13 @@ local function only_empty_buffer()
     return true
 end
 
--- base...HEAD: from where the branch split off, as a pull request shows it.
--- --imply-local: the right side is the real file, so LSP and edits work.
-function M.open_review()
-    require("lazy").load({ plugins = { "diffview.nvim" } })
-    vim.cmd.DiffviewOpen({ args = { vim.env.LGTM_BASE .. "...HEAD", "--imply-local" } })
-end
-
 function M.start(tool)
     vim.api.nvim_create_autocmd("VimEnter", {
         once = true,
         callback = function()
             vim.schedule(function()
                 if tool == "review" then
-                    M.open_review()
+                    require("features.review").open()
                 else
                     vim.api.nvim_feedkeys(vim.keycode("<leader>" .. tool), "m", false)
                 end

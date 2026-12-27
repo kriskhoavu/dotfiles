@@ -143,7 +143,7 @@ return {
                         -- Back from a file that gf opened.
                         vim.api.nvim_set_current_tabpage(view.tabpage)
                     elseif vim.env.LGTM_BASE then
-                        require("features.tool-tab").open_review()
+                        require("features.review").open()
                     else
                         vim.cmd("DiffviewOpen")
                     end
