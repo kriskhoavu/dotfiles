@@ -15,6 +15,7 @@
 
 LGTM_ROOT="${LGTM_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/lgtm}"
 LGTM_SCRIPT="${${(%):-%x}:A}"
+LGTM_DAYS=30
 
 # lgtm keeps one line on the screen: each message replaces the one before. Keep
 # progress short, a line that wraps cannot be replaced.
@@ -138,14 +139,16 @@ function _lgtm_token() {
 
 # The remote branches as a table for fzf, newest first: the branch, a tab, then
 # the row. The first line is the header. "New" counts the commits not in base.
+# Only branches of the last LGTM_DAYS days with new commits, or all with $2.
 function _lgtm_table() {
-  local base="$1" line b age author ahead subject
+  local base="$1" all="$2" line b age author ahead subject
   local -a rows f
   local -i wb=6 wa=6 max=$(( COLUMNS * 45 / 100 ))
   local sep=$'\e[90m │ \e[0m'
 
   rows=("${(@f)$(git for-each-ref --sort=-committerdate refs/remotes/origin --exclude=refs/remotes/origin/HEAD \
-    --format="%(refname:lstrip=3)%09%(committerdate:relative)%09%(authorname)%09%(ahead-behind:$base)%09%(subject)")}")
+    --format="%(refname:lstrip=3)%09%(committerdate:relative)%09%(authorname)%09%(ahead-behind:$base)%09%(committerdate:unix)%09%(subject)" |
+    awk -F'\t' -v all="$all" -v since=$(( $(date +%s) - LGTM_DAYS * 86400 )) 'all || ($5 >= since && $4 !~ /^0 /)')}")
   for line in $rows; do
     f=("${(@ps:\t:)line}")
     (( ${(m)#f[1]} > wb )) && wb=${(m)#f[1]}
@@ -158,7 +161,7 @@ function _lgtm_table() {
   print -r -- $'\t'"${(mr:wb:):-Branch}$sep${(ml:4:):-Age}$sep${(mr:wa:):-Author}$sep${(ml:3:):-New}${sep}Last commit"
   for line in $rows; do
     f=("${(@ps:\t:)line}")
-    b=$f[1] age=$f[2] author=$f[3] ahead=${f[4]%% *} subject=$f[5]
+    b=$f[1] age=$f[2] author=$f[3] ahead=${f[4]%% *} subject=$f[6]
     [[ "origin/$b" == "$base" ]] && continue
     # "3 days ago" -> 3d, "2 months ago" -> 2mo
     age=${age%% ago*}; age=${age%%,*}
@@ -173,20 +176,22 @@ function _lgtm_table() {
 }
 
 # Fetch, then print the table again. fzf runs this behind the open picker. $2 gets
-# a line when the fetch worked.
+# a line when the fetch worked. The prompt tells if Tab asked for all branches.
 function _lgtm_refresh() {
-  _lgtm_fetch_silent 2>/dev/null && echo ok > "$2"
-  _lgtm_table "$1"
+  [[ -s "$2" ]] || { _lgtm_fetch_silent 2>/dev/null && echo ok > "$2"; }
+  _lgtm_table "$1" ${${(M)FZF_PROMPT:#All*}:+all}
 }
 
 # Pick a branch from the last fetch at once, while a new fetch runs. Prints it.
 function _lgtm_pick() {
-  local base="$1" fetched="$2" row
+  local base="$1" fetched="$2" row load="source ${(q)LGTM_SCRIPT}; "
   row="$(_lgtm_table "$base" |
     COLUMNS=$COLUMNS fzf --ansi --reverse --height=70% --delimiter=$'\t' --with-nth=2 --header-lines=1 --info=inline-right \
       --prompt="Review against $base > " \
       --with-shell='zsh -fc' \
-      --bind="load:unbind(load)+reload-sync(source ${(q)LGTM_SCRIPT}; _lgtm_refresh ${(q)base} ${(q)fetched})" \
+      --bind="load:unbind(load)+reload-sync($load _lgtm_refresh ${(q)base} ${(q)fetched})" \
+      --bind="tab:change-prompt(All against $base > )+reload-sync($load _lgtm_table ${(q)base} all)+rebind(load)" \
+      --footer="Last $LGTM_DAYS days, not merged. Tab: all branches" \
       --preview="git log --color=always --format='%C(yellow)%h%Creset %s %C(dim)%an, %ar%Creset' -50 $base..origin/{1}" \
       --preview-window=down,35%)" || return
   print -r -- "${row%%$'\t'*}"

@@ -301,13 +301,13 @@ Source: `zsh/git-stuff.zsh`, `zsh/lgtm.zsh`, `git/.gitconfig`
 
 `lgtm` checks the branch out in a worktree under `~/.local/share/lgtm`, so your own branch and its uncommitted changes stay as they are. Diffview shows what the branch changed since it split off. The right side is the real file, so `gd` and `gr` work there.
 
-| Command                | What it does                                             | How to use it                                                                         |
-|------------------------|----------------------------------------------------------|---------------------------------------------------------------------------------------|
-| `lgtm`                 | Pick a remote branch and review it in a new tmux window. | Inside a review, opens its diff again.                                                |
-| `lgtm <branch> [base]` | Review that branch.                                      | The base is the remote's default branch unless you name one.                          |
-| `lgtm <number> [base]` | Review a pull request by number.                         | Bitbucket Data Center and GitHub. With a token, the base is the request's own target. |
-| `lgtm done`            | Remove this review, or pick one to remove.               | Asks first when it holds changes or commits of yours.                                 |
-| `lgtm token`           | Store a Bitbucket HTTP access token in the Keychain.     | Once per server, read permission is enough.                                           |
+| Command                | What it does                                             | How to use it                                                                                                   |
+|------------------------|----------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|
+| `lgtm`                 | Pick a remote branch and review it in a new tmux window. | Shows branches of the last 30 days that are not merged, `Tab` shows all. Inside a review, opens its diff again. |
+| `lgtm <branch> [base]` | Review that branch.                                      | The base is the remote's default branch unless you name one.                                                    |
+| `lgtm <number> [base]` | Review a pull request by number.                         | Bitbucket Data Center and GitHub. With a token, the base is the request's own target.                           |
+| `lgtm done`            | Remove this review, or pick one to remove.               | Asks first when it holds changes or commits of yours.                                                           |
+| `lgtm token`           | Store a Bitbucket HTTP access token in the Keychain.     | Once per server, read permission is enough.                                                                     |
 
 Keys in the review:
 
