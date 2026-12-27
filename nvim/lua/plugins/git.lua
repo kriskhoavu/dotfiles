@@ -27,6 +27,15 @@ local function file_panel_keys()
     local keys = close_keys()
     table.insert(keys, { "n", "j", move_and_show_diff("j"), { desc = "Next line, show its diff" } })
     table.insert(keys, { "n", "k", move_and_show_diff("k"), { desc = "Previous line, show its diff" } })
+    -- j/k show the diff already, so Enter goes into it.
+    table.insert(keys, {
+        "n",
+        "<cr>",
+        function()
+            require("diffview.actions").focus_entry()
+        end,
+        { desc = "Go into the diff, or fold the directory" },
+    })
     return keys
 end
 
@@ -127,13 +136,19 @@ return {
                 "<leader>2",
                 function()
                     local lib = require("diffview.lib")
-                    if next(lib.views) == nil then
-                        vim.cmd("DiffviewOpen")
-                    else
+                    local view = lib.views[1]
+                    if lib.get_current_view() then
                         vim.cmd("DiffviewClose")
+                    elseif view and vim.api.nvim_tabpage_is_valid(view.tabpage) then
+                        -- Back from a file that gf opened.
+                        vim.api.nvim_set_current_tabpage(view.tabpage)
+                    elseif vim.env.LGTM_BASE then
+                        require("features.tool-tab").open_review()
+                    else
+                        vim.cmd("DiffviewOpen")
                     end
                 end,
-                desc = "Toggle Diffview",
+                desc = "Toggle Diffview, or go back to it",
             },
             {
                 "<leader>hf",
