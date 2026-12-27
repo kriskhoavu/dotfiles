@@ -13,10 +13,10 @@ end
 
 local function file_panel_keys()
     local keys = close_keys()
-    -- Diffview's own Enter shows the diff but stays in the list, as `o` and `l` do.
+    -- Diffview's own Enter and `o` show the diff but stay in the list.
     table.insert(keys, {
         "n",
-        "<cr>",
+        "l",
         function()
             require("diffview.actions").focus_entry()
         end,

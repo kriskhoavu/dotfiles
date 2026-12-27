@@ -314,7 +314,7 @@ Keys in the review:
 | Shortcut            | What it does                                             | How to use it                                                                       |
 |---------------------|----------------------------------------------------------|-------------------------------------------------------------------------------------|
 | `j` / `k`           | Move in the file list. The diff stays as it is.          | `Tab` / `Shift-Tab` open the next / previous file from anywhere.                    |
-| `Enter`             | Open the file's diff and go into it.                     | `o` or `l` open it and stay in the list.                                            |
+| `Enter`             | Open the file's diff and stay in the list.               | `l` opens it and goes into it. `o` does the same as `Enter`.                        |
 | `Ctrl-h` / `Ctrl-l` | Move between the file list, the old and the new version. |                                                                                     |
 | `]c` / `[c`         | Next / previous change in the file.                      | In the diff.                                                                        |
 | `gf`                | Open the file itself, at the same line.                  | `\2` goes back to the review. Java LSP starts only here, not in the diff.           |
