@@ -24,3 +24,12 @@ palette = 15=#ffffff
 
 # A light see-through, no blur. A change of opacity needs a Ghostty restart.
 background-opacity = 0.97
+
+# Light text read dim on a 1x display: CoreText draws thin strokes, and their
+# half-covered pixels blend dark. Thicker strokes fix that: 85 of 255 is
+# bright enough, 255 was too heavy. linear-corrected drops native blending's
+# dark fringes; plain linear made the strokes too heavy.
+# Dark theme only: the light theme keeps the defaults.
+alpha-blending = linear-corrected
+font-thicken = true
+font-thicken-strength = 85
