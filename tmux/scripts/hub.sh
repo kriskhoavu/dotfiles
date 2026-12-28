@@ -56,9 +56,12 @@ leave() {
 }
 
 hub() {
-    local name=$1 hub="$PREFIX$1" script old="" back=$session_id panes
+    local name=$1 hub="$PREFIX$1" script view old="" back=$session_id panes label
     local -a create=() show
-    case $name in agents) script=ai-sessions.sh ;; overmind) script=overmind-hub.sh ;; esac
+    case $name in
+        agents)   script=ai-sessions.sh  view=Agent ;;
+        overmind) script=overmind-hub.sh view=Process ;;
+    esac
 
     if [[ $session == "$hub" ]]; then
         leave "$hub"
@@ -78,6 +81,10 @@ hub() {
     panes=$(tmux display-message -p -t "=$hub:" '#{window_panes}' 2>/dev/null)
     if [[ $panes != 2 ]]; then
         [[ -n $panes ]] && tmux kill-session -t "=$hub"
+        # Which pane has the keyboard: its top line and label are in the status
+        # bar's orange, the other's are grey. Inside #{?...} a comma is "#,".
+        label="#{?#{==:#{pane_index},#{pane-base-index}},List,$view}"
+        label="#{?pane_active,#[fg=#{@kris_ink}#,bg=#{@kris_peach}#,bold]  ★ $label  ,#[fg=#{@kris_pane_inactive_fg}]  $label  }#[default]"
         # -x -y: the script splits by percent before a client is attached.
         # Every option names the hub: a bare "set" could hit the session the
         # key came from. client-detached: a closed terminal must not leave the
@@ -88,7 +95,8 @@ hub() {
             set-option -t "=$hub:" prefix None \;
             set-option -t "=$hub:" prefix2 None \;
             set-option -t "=$hub:" key-table hub \;
-            set-hook -w -t "=$hub:" window-layout-changed 'setw pane-border-status off' \;
+            set-option -w -t "=$hub:" pane-active-border-style "fg=#{@kris_peach},bold" \;
+            set-option -w -t "=$hub:" pane-border-format "$label" \;
             set-hook -t "=$hub:" client-detached
             "if -F -t '=$hub:' '#{==:#{session_attached},0}' \"kill-session -t '=$hub'\"" \;)
     fi

@@ -23,7 +23,9 @@
 #    behind, 137 of them. Hooks now write the state file in one write.
 #
 # Usage: ai-sessions.sh [-n] list [compact]|hub|view <keyfile>|show <key>|hook-claude|hook-codex|gc
-# Keys: tmux:<pane_id>:<agent_pid>
+#        ai-sessions.sh stop|delete <key>       at once, no question
+#        ai-sessions.sh refresh|ask|answer|do   for fzf, see hub-common.sh
+# Keys: tmux:<pane_id>:<agent_pid>, or dir:<folder> for all agents in a folder
 
 set -uo pipefail
 
@@ -40,6 +42,9 @@ DRY=0
 [[ ${1:-} == "-n" ]] && { DRY=1; shift; }
 cmd=${1:-hub}
 shift || true
+
+# Not for the hooks: they run on every agent event.
+[[ $cmd == hook-* || $cmd == gc ]] || . "${SELF%/*}/hub-common.sh"
 
 # ── agent matching ───────────────────────────────────────────────────────────
 
@@ -246,7 +251,9 @@ short_path() {
     fi
 }
 
-# key\ttarget\tdisplay, blocked first. COMPACT=1 is the narrow hub row.
+# key\ttarget\tdisplay, blocked first. COMPACT=1 makes the hub's rows: one per
+# folder, then its agents, as key\ttarget\tname\tstatus. A folder has the
+# target of its first agent.
 # target is "<window id> <session>": what show() needs, so it asks tmux nothing.
 # The hub runs this every $REFRESH seconds: ps, jq, tmux and awk, and no
 # process per agent.
@@ -267,18 +274,45 @@ list_agents() {
         return
     fi
 
+    if [[ ${COMPACT:-0} == 1 ]]; then
+        hub_busy
+        hub_width
+        walk_tree <<<"$table" | awk -F'\t' -v width="$REPLY" "$HUB_AWK"'
+            BEGIN {
+                read_busy(busy)
+                color["blocked"] = 31; color["working"] = 33; color["idle"] = 90; color["done"] = 32
+            }
+            {
+                dir = $8
+                if (!(dir in count)) { order[++nd] = dir; first[dir] = $6 }
+                j = ++count[dir]
+                key[dir, j] = "tmux:" $2 ":" $3; target[dir, j] = $6; name[dir, j] = $4; loc[dir, j] = $7
+                c = ($5 in color) ? color[$5] : 2
+                mark[dir, j] = "\033[" c "m●\033[0m"; text[dir, j] = "\033[" c "m" $5 "\033[0m"
+                if (length($4) + 1 > longest) longest = length($4) + 1
+            }
+            END {
+                w = column(width, longest)
+                for (i = 1; i <= nd; i++) {
+                    dir = order[i]; k = "dir:" dir
+                    printf "%s\t%s\t\033[1m%s\033[0m\t%s\n", k, first[dir], fit(folder(dir), w), \
+                        note(k, "\033[2m" count[dir] (count[dir] > 1 ? " agents" : " agent") "\033[0m", busy)
+                    for (j = 1; j <= count[dir]; j++)
+                        printf "%s\t%s\t  %s %s \033[2m%s\033[0m\t%s\n", key[dir, j], target[dir, j], mark[dir, j], \
+                            name[dir, j], fit(loc[dir, j], w - 5 - length(name[dir, j])), note(key[dir, j], text[dir, j], busy)
+                }
+            }'
+        return
+    fi
+
     while IFS=$'\t' read -r rank pane apid agent status target loc cwd; do
         case $rank in
             0) c=$'\e[31m' ;; 1) c=$'\e[33m' ;; 2) c=$'\e[90m' ;; 3) c=$'\e[32m' ;; *) c=$'\e[2m' ;;
         esac
         short_path "$cwd"
         printf 'tmux:%s:%s\t%s\t' "$pane" "$apid" "$target"
-        if [[ ${COMPACT:-0} == 1 ]]; then
-            printf '%s● %-7s\e[0m %-8s %s \e[2m%s\e[0m\n' "$c" "$status" "$agent" "$REPLY" "$loc"
-        else
-            branch=$(git -C "$cwd" branch --show-current 2>/dev/null)
-            printf '%s● %-8s\e[0m · %-9s %-28s \e[36m%-18s\e[0m %s\n' "$c" "$status" "$agent" "$REPLY" "$branch" "$loc"
-        fi
+        branch=$(git -C "$cwd" branch --show-current 2>/dev/null)
+        printf '%s● %-8s\e[0m · %-9s %-28s \e[36m%-18s\e[0m %s\n' "$c" "$status" "$agent" "$REPLY" "$branch" "$loc"
     done < <(walk_tree <<<"$table")
 }
 
@@ -312,11 +346,11 @@ show() {
 # The right pane: a client on the grouped session of the agent in the key
 # file. Ends when the hub removes the key file.
 view() {
-    local keyfile=$1 id window session
+    local keyfile=$1 target window session
     while [[ -r $keyfile ]]; do
-        IFS=: read -r _ id _ < "$keyfile"
-        IFS='|' read -r window session < <(tmux display-message -p -t "%$id" '#{window_id}|#{session_name}' 2>/dev/null)
-        if [[ -n $session ]]; then
+        IFS=$'\t' read -r _ target < "$keyfile"
+        window=${target%% *}; session=${target#* }
+        if tmux has-session -t "=$session:$window" 2>/dev/null; then
             view_name "$session"
             tmux has-session -t "=$VIEW" 2>/dev/null || tmux new-session -d -t "${VIEW#"$VIEW_PREFIX"}" -s "$VIEW"
             tmux select-window -t "=$VIEW:$window"
@@ -328,6 +362,61 @@ view() {
     done
 }
 
+# An agent holds a conversation, so every stop asks.
+question() {
+    [[ $2 == dir:* ]] && printf 'End all agents here?' || printf 'End this agent?'
+}
+
+# each_agent <function> <key>: call it with pane id and pid, for the agent of
+# the key, or for every agent in the folder.
+each_agent() {
+    local rows key pane pid
+    COMPACT=1
+    if [[ $2 == dir:* ]]; then
+        rows=$(list_agents | awk -F'\t' -v dir="${2//\\/\\\\}" '/^dir:/ { on = ($1 == dir); next } on { print $1 }')
+    else
+        rows=$2
+    fi
+    while IFS=: read -r key pane pid; do
+        [[ $key == tmux && -n $pid ]] && "$1" "$pane" "$pid" </dev/null
+    done <<<"$rows"
+}
+
+# TERM lets the agent save its session: `claude --resume` finds it again.
+end_agent() {
+    local pid=$2 i
+    agent_of "$(ps -o comm= -p "$pid" 2>/dev/null)" >/dev/null || return 0      # the pid is someone else's by now
+    kill -TERM "$pid" 2>/dev/null
+    for ((i = 0; i < 25; i++)); do
+        kill -0 "$pid" 2>/dev/null || return 0
+        sleep 0.2
+    done
+    kill -KILL "$pid" 2>/dev/null
+}
+
+# Close the agent's pane too, but only when an idle shell is all that is left:
+# the agent may have run in nvim's terminal. Never a session's last pane, which
+# would end the session.
+end_agent_and_pane() {
+    local root panes windows
+    end_agent "$1" "$2"
+    sleep 0.5       # the shell draws its prompt
+    IFS='|' read -r root panes windows < <(tmux display-message -p -t "%$1" '#{pane_pid}|#{window_panes}|#{session_windows}' 2>/dev/null)
+    [[ -n $root ]] && (( panes > 1 || windows > 1 )) || return 0
+    ps -axo pid=,ppid=,comm= | awk -v root="$root" '
+        { pid = $1; kids[$2] = kids[$2] " " pid; sub(/^ *[0-9]+ +[0-9]+ +/, ""); sub(/.*\//, ""); name[pid] = $0 }
+        function busy(p,   n, i, k) {
+            if (name[p] !~ /^-?(zsh|bash|sh|fish)$/) return 1
+            n = split(kids[p], k, " ")
+            for (i = 1; i <= n; i++) if (busy(k[i])) return 1
+            return 0
+        }
+        END { exit busy(root) }' && tmux kill-pane -t "%$1"
+}
+
+stop()   { each_agent end_agent "$1"; }
+delete() { each_agent end_agent_and_pane "$1"; }
+
 kill_views() {
     local s
     tmux list-sessions -f "#{m:$VIEW_PREFIX*,#{session_name}}" -F '#{session_name}' 2>/dev/null |
@@ -337,19 +426,20 @@ kill_views() {
 # The list pane.
 hub() {
     export COMPACT=1
-    . "${SELF%/*}/hub-common.sh"
     kill_views            # leftovers from a hub that died
 
     local rows
     rows=$(list_agents)
     if [[ -z $rows ]]; then
-        hub_empty 'no AI agent is running in any pane'
+        hub_empty 'No AI Agent Running' 'Start claude, codex or opencode in any tmux pane'
         return
     fi
     # The first row's hidden columns: key and target.
     local key=${rows%%$'\t'*} rest=${rows#*$'\t'}
     hub_view "$key"$'\t'"${rest%%$'\t'*}" || return 1
-    hub_list "$rows" 3 'enter → agent · esc close'
+    hub_list "$rows" 3 '/ search | ^d stop | ^q delete' && return
+    hub_cleanup
+    exec "$SELF" hub
 }
 
 case $cmd in
@@ -357,8 +447,11 @@ case $cmd in
     hub)         hub ;;
     view)        view "${1:?keyfile}" ;;
     show)        show "${1:?key}" ;;
+    stop)        stop "${1:?key}" ;;
+    delete)      delete "${1:?key}" ;;
+    refresh|ask|answer|do) hub_command "$cmd" "$@" ;;
     hook-claude) hook_from_stdin claude ;;
     hook-codex)  hook_from_stdin codex ;;
     gc)          read_states ;;
-    *) echo "usage: ai-sessions.sh [-n] list [compact]|hub|view <keyfile>|show <key>|hook-claude|hook-codex|gc" >&2; exit 2 ;;
+    *) echo "usage: ai-sessions.sh [-n] list [compact]|hub|view <keyfile>|show <key>|stop <key>|delete <key>|hook-claude|hook-codex|gc" >&2; exit 2 ;;
 esac

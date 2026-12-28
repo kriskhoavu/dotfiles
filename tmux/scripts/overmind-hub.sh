@@ -9,9 +9,13 @@
 # server, so an `overmind connect` client never moves. Typing there goes to
 # the process: Ctrl-C stops it. Closing removes the grouped sessions.
 #
-# Usage: overmind-hub.sh list|hub|view <keyfile>|show <key>|restart <key>|stop <key>
-# Keys: <tmux socket>|<session>|<window index>, the index empty for a project
-# row: the view then stays on the window it shows.
+# Usage: overmind-hub.sh list|hub|view <keyfile>|show <key>|refresh
+#        overmind-hub.sh restart|stop|delete <key>       at once, no question
+#        overmind-hub.sh ask|answer|do ...      for fzf, see hub-common.sh
+# Keys: <tmux socket>|<session>|<window id>, the id empty for a project row:
+# the view then stays on the window it shows. Not the index: tmux renumbers
+# after a delete, and a second Ctrl-Q on a list not yet refreshed would then
+# hit the next process.
 
 set -uo pipefail
 
@@ -24,6 +28,8 @@ SOCK_DIR="${TMUX_TMPDIR:-/tmp}/tmux-$(id -u)"
 STATE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/overmind-hub"
 VIEW_PREFIX=_ov_
 REFRESH=3
+
+. "${SELF%/*}/hub-common.sh"
 
 cmd=${1:-hub}
 shift || true
@@ -39,7 +45,7 @@ scan() {
         printf 'K|%s\n' "$sock"
         tmux -S "$sock" list-sessions -F 'S|#{session_name}|#{session_path}' \; \
             list-clients -F 'C|#{client_control_mode}|#{client_pid}' \; \
-            list-windows -a -F 'W|#{session_name}|#{window_index}|#{window_name}|#{pane_dead}|#{pane_dead_status}' \
+            list-windows -a -F 'W|#{session_name}|#{window_id}|#{window_name}|#{pane_dead}|#{pane_dead_status}' \
             2>/dev/null || echo D
     done
 }
@@ -57,12 +63,15 @@ scan() {
 #   orphan  Only a hub's grouped session is left.
 #   dead    A socket file with no server.
 #
-# ROWS, key\tdisplay: a row per project (its key has no window), then its
-# processes in Procfile order.
+# ROWS, key\trunning\tname\tstatus: a row per project (its key has no window),
+# then its processes in Procfile order. Running is what a delete of a project
+# asks about: 0 for a stale one, which goes without a question.
 snapshot() {
     local line sock="" mode pid ppid clients="" daemons=""
     PROJECTS="" ROWS=""
     export SCAN PARENTS="" DAEMONS=""
+    hub_width
+    hub_busy
     SCAN=$(scan)
     [[ -n $SCAN ]] || return 0
     while IFS='|' read -r line mode pid _; do
@@ -80,7 +89,7 @@ snapshot() {
             P\|*) PROJECTS+="${line#P|}"$'\n' ;;
             *)    ROWS+="$line"$'\n' ;;
         esac
-    done < <(awk -F'|' -v view="$VIEW_PREFIX" '
+    done < <(awk -F'|' -v view="$VIEW_PREFIX" -v width="$REPLY" "$HUB_AWK"'
         BEGIN {
             split("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec", m, " ")
             for (i = 1; i <= 12; i++) month[m[i]] = i
@@ -97,6 +106,12 @@ snapshot() {
                 }
             }
         }
+        # A signal (tmux then gives no code) is how a stop ends a process.
+        function status(code) {
+            if (code == "" || code == "130" || code == "137" || code == "143") return "\033[2mstopped\033[0m"
+            return code == "0" ? "\033[2mdone\033[0m" : "\033[31mexit " code "\033[0m"
+        }
+        BEGIN { read_busy(busy) }
         $1 == "K" { sock = substr($0, 3); socks[++ns] = sock; next }
         $1 == "D" { dead[sock] = 1; next }
         $1 == "S" { if (index($2, view) != 1 && !(sock in session)) { session[sock] = $2; root[sock] = $3 }; next }
@@ -107,9 +122,11 @@ snapshot() {
             if (!(proj in total)) { order[++np] = proj; of[proj] = sock }
             total[proj]++
             if ($5 != "1") up[proj]++
-            mark = ($5 == "1") ? "\033[31m✕\033[0m" : "\033[32m●\033[0m"
-            exit_code = ($5 == "1" && $6 != "") ? sprintf(" \033[31mexit %s\033[0m", $6) : ""
-            rows[proj] = rows[proj] sprintf("%s%s\t  %s %s%s\n", proj, $3, mark, $4, exit_code)
+            j = ++rows[proj]
+            id[proj, j] = $3; label[proj, j] = $4
+            text[proj, j] = ($5 == "1") ? status($6) : ""
+            mark[proj, j] = ($5 != "1") ? "\033[32m●\033[0m" : (text[proj, j] ~ /exit/) ? "\033[31m✕\033[0m" : "\033[2m○\033[0m"
+            if (length($4) > longest) longest = length($4)
         }
         END {
             for (i = 1; i <= ns; i++) {
@@ -133,12 +150,17 @@ snapshot() {
             }
             for (i = 1; i <= np; i++) {
                 k = order[i]; s = of[k]
-                n = split(root[s], dir, "/"); name = (n > 1 ? dir[n - 1] "/" : "") dir[n]
-                if (procfile[s] != "Procfile") name = name " · " procfile[s]
-                c = (up[k] == total[k]) ? "32" : "31"
-                stale = (state[s] == "stale") ? " \033[2mstale · ^d\033[0m" : ""
-                printf "%s\t\033[1m%s\033[0m \033[%sm%d/%d\033[0m%s\n", k, name, c, up[k], total[k], stale
-                printf "%s", rows[k]
+                name = folder(root[s])
+                if (procfile[s] != "Procfile") name = name " " procfile[s]
+                c = (up[k] == total[k]) ? "32" : up[k] ? "33" : "2"
+                text1 = sprintf("\033[%sm%d/%d\033[0m", c, up[k], total[k])
+                if (state[s] == "stale") text1 = "\033[2mstale\033[0m"
+                w1 = column(width, longest)
+                printf "%s\t%d\t\033[1m%s\033[0m\t%s\n", k, (state[s] == "stale" ? 0 : up[k]), fit(name, w1), note(k, text1, busy)
+                for (j = 1; j <= rows[k]; j++) {
+                    key = k id[k, j]
+                    printf "%s\t0\t  %s %s\t%s\n", key, mark[k, j], fit(label[k, j], w1 - 4), note(key, text[k, j], busy)
+                }
             }
         }' <<<"$SCAN")
 }
@@ -204,7 +226,7 @@ view() {
 # Put the process under the cursor into the view pane. This runs on every
 # cursor move: one tmux call.
 show() {
-    local key=$1 shown="" sock session win view server=""
+    local key=${1%%$'\t'*} shown="" sock session win view server=""
     # fzf sends focus on every refresh too.
     IFS= read -r shown 2>/dev/null < "$HUB_VIEW_KEY"
     [[ $key == "$shown" ]] && return 0
@@ -224,21 +246,53 @@ show() {
 }
 
 # overmind restart|stop through the project's own control socket, given
-# relative: a socket path over 104 bytes fails on macOS.
-overmind_ctl() { (cd "${P_CTL%/*}" && overmind "$1" -s "./${P_CTL##*/}" ${2:+"$2"}) >/dev/null 2>&1; }
+# relative: a socket path over 104 bytes fails on macOS. It fails when the
+# socket file has gone while the overmind still runs. An older overmind of the
+# same folder removes the file when it exits, and so does `git clean`. The
+# callers then act on the processes themselves.
+overmind_ctl() { (cd "${P_CTL%/*}" && overmind "$1" -s "./${P_CTL##*/}" "${@:2}") >/dev/null 2>&1; }
 
-# Ctrl-X: restart the process under the cursor. On a project row (no window)
-# it names no process, which restarts them all. A stale overmind cannot hear it.
+# stop_window <socket> <session> <window id>: end what runs in the window as
+# overmind does: INT to the whole tree, then KILL after 5s.
+stop_window() {
+    local pid tree i
+    pid=$(tmux -S "$1" display-message -p -t "=$2:$3" '#{?pane_dead,,#{pane_pid}}') || return 1
+    [[ -n $pid ]] || return 0
+    tree=$(ps -Ao pid=,ppid= | awk -v root="$pid" '
+        { kids[$2] = kids[$2] " " $1 }
+        function walk(p,  n, i, k) { print p; n = split(kids[p], k, " "); for (i = 1; i <= n; i++) walk(k[i]) }
+        END { walk(root) }')
+    # Unquoted: one argument per pid.
+    kill -INT $tree 2>/dev/null
+    for ((i = 0; i < 25; i++)); do
+        kill -0 $tree 2>/dev/null || return 0
+        sleep 0.2
+    done
+    kill -KILL $tree 2>/dev/null
+    return 0
+}
+
+# Ctrl-X: restart the process under the cursor, or on a project row all of
+# them. By name also then: with no names overmind restarts deleted processes
+# too, finds no window for them, and can no longer quit. A stale overmind
+# cannot hear it.
 restart() {
-    local sock session win name=""
+    local sock session win name
+    local -a names=()
     IFS='|' read -r sock session win <<<"$1"
     snapshot
     project_of "$sock"
     [[ $P_STATE == live ]] || return 0
-    if [[ -n $win ]]; then
-        name=$(tmux -S "$sock" display-message -p -t "=$session:$win" '#{window_name}') || return 1
-    fi
-    overmind_ctl restart "$name"
+    while IFS= read -r name; do
+        names+=("$name")
+    done < <(tmux -S "$sock" list-windows -t "=$session" ${win:+-f "#{==:#{window_id},$win}"} -F '#{window_name}')
+    [[ ${#names[@]} -gt 0 ]] || return 1
+    overmind_ctl restart "${names[@]}" && return 0
+    # No control socket: start the commands again in their windows.
+    for win in ${win:-$(tmux -S "$sock" list-windows -t "=$session" -F '#{window_id}')}; do
+        stop_window "$sock" "$session" "$win"
+        tmux -S "$sock" respawn-pane -k -t "=$session:$win"
+    done
 }
 
 # Remove an overmind and its tmux server. A live one is told to quit and
@@ -249,39 +303,64 @@ remove() {
     local sock=$1 i
     project_of "$sock"
     if [[ $P_STATE == live ]]; then
-        overmind_ctl quit
+        overmind_ctl quit || kill -INT "$P_DAEMON" 2>/dev/null     # the same to overmind
         for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
             kill -0 "$P_DAEMON" 2>/dev/null || break
             sleep 0.5
         done
     fi
     tmux -S "$sock" kill-server 2>/dev/null
-    [[ $P_STATE == stale && -n $P_DAEMON ]] && kill -KILL "$P_DAEMON" 2>/dev/null
+    # A live one that did not quit in time leaves its control socket, and the
+    # next `overmind start` would refuse to run.
+    if [[ -n $P_DAEMON ]] && kill -KILL "$P_DAEMON" 2>/dev/null && [[ $P_STATE == live ]]; then
+        rm -f "$P_CTL"
+    fi
     rm -f "$sock"
 }
 
 # Ctrl-D. On a process row, `overmind stop` for that process; Ctrl-X starts
-# it again. On a project row, remove the project: a stale one or one with
-# nothing running at once, a running one after a y/N here (fzf's execute
-# hands this the terminal).
+# it again. On a project row, remove the project.
 stop() {
-    local sock session win name answer
+    local sock session win name
     IFS='|' read -r sock session win <<<"$1"
     snapshot
     project_of "$sock"
     if [[ -n $win ]]; then
         [[ $P_STATE == live ]] || return 0
         name=$(tmux -S "$sock" display-message -p -t "=$session:$win" '#{window_name}') || return 1
-        overmind_ctl stop "$name"
+        overmind_ctl stop "$name" || stop_window "$sock" "$session" "$win"
         return 0
     fi
-    if [[ $P_STATE == live && $P_UP -gt 0 ]]; then
-        printf '\e[H\e[2J\n  quit %s?\n  %d running\n\n  [y/N] ' "$session" "$P_UP"
-        read -r -n1 answer </dev/tty
-        [[ $answer == [yY] ]] || return 0
-        printf '\n\n  quitting…'
-    fi
     remove "$sock"
+}
+
+# Ctrl-Q: stop the process under the cursor and take it off the list, by
+# closing its window. overmind keeps running without it, and the next `overmind
+# start` has it again. The last process takes its project along. On a project
+# row it is Ctrl-D.
+delete() {
+    local sock session win
+    IFS='|' read -r sock session win <<<"$1"
+    snapshot
+    project_of "$sock" || return 0
+    if [[ -z $win ]]; then
+        stop "$1"
+        return
+    fi
+    tmux -S "$sock" list-windows -t "=$session" -F '#{window_id}' | grep -qx "$win" || return 0
+    if [[ $(tmux -S "$sock" list-windows -t "=$session" -F x | wc -l) -le 1 ]]; then
+        remove "$sock"
+        return
+    fi
+    stop "$1"
+    # `overmind stop` returns before the process has ended.
+    stop_window "$sock" "$session" "$win"
+    tmux -S "$sock" kill-window -t "=$session:$win"
+}
+
+# A project with something running needs a yes.
+question() {
+    [[ $1 != restart && $3 -gt 0 ]] && printf 'Quit it all, %d running?' "$3"
 }
 
 kill_views() {
@@ -295,20 +374,19 @@ kill_views() {
 
 # The list pane.
 hub() {
-    . "${SELF%/*}/hub-common.sh"
     kill_views            # leftovers from a hub that died
 
-    local rows self
+    local rows
     rows=$(list)
     if [[ -z $rows ]]; then
-        hub_empty 'no overmind is running'
+        hub_empty 'No Overmind Running' 'Start one in a project folder: overmind start -D'
         return
     fi
-    printf -v self '%q' "$SELF"
     hub_view "${rows%%$'\t'*}" || return 1
-    hub_list "$rows" 2 'enter → process · ^x restart · ^d stop · esc close' \
-        --bind "ctrl-x:execute-silent($self restart {1})+reload($self list)" \
-        --bind "ctrl-d:execute($self stop {1})+reload($self list)"
+    hub_list "$rows" 3 $'/ search | ^x restart\n^d stop  | ^q delete' \
+        --bind "ctrl-x:$(hub_key restart)" && return
+    hub_cleanup
+    exec "$SELF" hub
 }
 
 case $cmd in
@@ -318,5 +396,7 @@ case $cmd in
     show)    show "${1:?key}" ;;
     restart) restart "${1:?key}" ;;
     stop)    stop "${1:?key}" ;;
-    *) echo "usage: overmind-hub.sh list|hub|view <keyfile>|show <key>|restart <key>|stop <key>" >&2; exit 2 ;;
+    delete)  delete "${1:?key}" ;;
+    refresh|ask|answer|do) hub_command "$cmd" "$@" ;;
+    *) echo "usage: overmind-hub.sh list|hub|view <keyfile>|show <key>|refresh|restart <key>|stop <key>|delete <key>" >&2; exit 2 ;;
 esac
