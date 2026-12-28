@@ -39,6 +39,8 @@ local dark = {
     active_cursorlinenr = "#ffcc00",
     active_linenr = "#8fa1bd",
     inactive_linenr = "#4b5160",
+    -- Ghostty's dark foreground: onedark's fg (#abb2bf) reads dim in a terminal.
+    term_fg = "#f6d6b2",
 
     linenr_below = "#ead84e",
 

@@ -67,7 +67,10 @@ end
 
 local function apply_window_winhighlight(win, border_hl, is_active)
     local parts = unmanaged_winhighlight_parts(vim.wo[win].winhighlight)
-    local is_neotree = vim.bo[api.nvim_win_get_buf(win)].filetype == "neo-tree"
+    local buf = api.nvim_win_get_buf(win)
+    local is_neotree = vim.bo[buf].filetype == "neo-tree"
+    -- Terminal text takes Ghostty's foreground, not the colorscheme's.
+    local term = vim.bo[buf].buftype == "terminal" and "Term" or ""
     parts[#parts + 1] = "WinSeparator:" .. border_hl
     parts[#parts + 1] = "VertSplit:" .. border_hl
 
@@ -80,8 +83,8 @@ local function apply_window_winhighlight(win, border_hl, is_active)
     end
 
     if is_active then
-        parts[#parts + 1] = "Normal:ActiveWindowNormal"
-        parts[#parts + 1] = "NormalNC:ActiveWindowNormal"
+        parts[#parts + 1] = "Normal:ActiveWindow" .. term .. "Normal"
+        parts[#parts + 1] = "NormalNC:ActiveWindow" .. term .. "Normal"
         parts[#parts + 1] = "EndOfBuffer:ActiveWindowNormal"
         parts[#parts + 1] = "SignColumn:ActiveWindowNormal"
         parts[#parts + 1] = "LineNr:ActiveWindowLineNr"
@@ -90,8 +93,8 @@ local function apply_window_winhighlight(win, border_hl, is_active)
         parts[#parts + 1] = "CursorLine:InactiveWindowCursorLine"
         parts[#parts + 1] = "StatusLine:InactiveWindowStatusLine"
         parts[#parts + 1] = "StatusLineNC:InactiveWindowStatusLine"
-        parts[#parts + 1] = "Normal:InactiveWindowNormal"
-        parts[#parts + 1] = "NormalNC:InactiveWindowNormal"
+        parts[#parts + 1] = "Normal:InactiveWindow" .. term .. "Normal"
+        parts[#parts + 1] = "NormalNC:InactiveWindow" .. term .. "Normal"
         parts[#parts + 1] = "EndOfBuffer:InactiveWindowNormal"
         parts[#parts + 1] = "SignColumn:InactiveWindowNormal"
         parts[#parts + 1] = "LineNr:InactiveWindowLineNr"
@@ -205,6 +208,14 @@ local function set_window_border_highlights()
     api.nvim_set_hl(0, "InactiveWindowNormal", {
         bg = inactive_background,
     })
+    api.nvim_set_hl(0, "ActiveWindowTermNormal", {
+        fg = c.term_fg,
+        bg = active_background,
+    })
+    api.nvim_set_hl(0, "InactiveWindowTermNormal", {
+        fg = c.term_fg,
+        bg = inactive_background,
+    })
     api.nvim_set_hl(0, "InactiveWindowLineNr", {
         fg = c.inactive_linenr,
         bg = inactive_background,
@@ -243,7 +254,7 @@ api.nvim_create_autocmd({ "VimEnter", "BufWinEnter", "WinEnter", "WinLeave", "Ta
 })
 
 -- Neo-tree rewrites its winhighlight on BufEnter, so reapply after it.
-api.nvim_create_autocmd("BufEnter", {
+api.nvim_create_autocmd({ "BufEnter", "TermOpen" }, {
     group = border_group,
     callback = function()
         vim.schedule(refresh_window_borders)
