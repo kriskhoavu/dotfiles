@@ -13,7 +13,6 @@
 # stays in the worktree. A review that exists opens as it is, and nvim looks for
 # new commits behind it (nvim/lua/features/review.lua).
 
-LGTM_ROOT="${LGTM_ROOT:-${XDG_DATA_HOME:-$HOME/.local/share}/lgtm}"
 LGTM_SCRIPT="${${(%):-%x}:A}"
 LGTM_DAYS=30
 
@@ -31,10 +30,19 @@ function _lgtm_reason() {
   esac
 }
 
+# Where this repo's reviews are: .git/worktrees/lgtm. Git keeps its own notes on
+# each worktree in .git/worktrees, and "git gc" deletes what it does not know
+# there, with the files in it. A file named "locked" keeps it away.
+function _lgtm_root() { print -r -- "${$(git rev-parse --path-format=absolute --git-common-dir):A}/worktrees/lgtm"; }
+function _lgtm_protect() {
+  mkdir -p "$1" && [[ -e "$1/locked" ]] || print "lgtm keeps its reviews here" > "$1/locked"
+}
+
 # The review worktrees of this repo, one path per line.
 function _lgtm_worktrees() {
+  local root="$(_lgtm_root)"
   git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r wt; do
-    [[ "$wt" == "${LGTM_ROOT:A}"/* ]] && print -r -- "$wt"
+    [[ "$wt" == "$root"/* ]] && print -r -- "$wt"
   done
 }
 
@@ -216,7 +224,7 @@ function _lgtm_in_nvim() {
 function _lgtm_done() {
   local top wt why reply win main
   top="$(git rev-parse --show-toplevel)"
-  if [[ "$top" == "${LGTM_ROOT:A}"/* ]]; then
+  if [[ "$top" == "$(_lgtm_root)"/* ]]; then
     wt="$top"
   else
     wt="$(_lgtm_worktrees)"
@@ -264,6 +272,7 @@ function _lgtm_checkout() {
     $git -C "$wt" checkout --quiet --detach "$commit" || return
   else
     _lgtm_say "checking out..."
+    _lgtm_protect "${wt:h}" || return
     # Detached: no local branch to clean up, and no clash with one checked out.
     $git worktree add --quiet --detach "$wt" "$commit" || return
   fi
@@ -314,8 +323,7 @@ function _lgtm_drop_java_index() {
 # An empty window for a review, in the background. Prints its id.
 function _lgtm_new_window() {
   local win name="${1:t}"
-  mkdir -p "${1:h}"
-  win="$(tmux new-window -d -P -F '#{window_id}' -c "${1:h}" -n "review ${name##*__}" -e LGTM_WINDOW=1)" || return
+  win="$(tmux new-window -d -P -F '#{window_id}' -c "$PWD" -n "review ${name##*__}" -e LGTM_WINDOW=1)" || return
   tmux set-option -w -t "$win" @lgtm "$1" \; set-option -w -t "$win" @manual_name 1
   print -r -- "$win"
 }
@@ -351,10 +359,10 @@ function lgtm() {
   [[ "$1" == done ]] && { _lgtm_done; return; }
   [[ "$1" == token ]] && { _lgtm_token; return; }
 
-  local what="$1" base="$2" url ref name commit wt why fetched new api
+  local what="$1" base="$2" root="$(_lgtm_root)" url ref name commit wt why fetched new api
   local -a notes
   wt="$(git rev-parse --show-toplevel)"
-  if [[ -z "$what" && "$wt" == "${LGTM_ROOT:A}"/* ]]; then
+  if [[ -z "$what" && "$wt" == "$root"/* ]]; then
     _lgtm_diff "$wt"
     return
   fi
@@ -382,9 +390,7 @@ function lgtm() {
     ref="refs/heads/$what"
     name="${what//\//__}"
   fi
-  # One folder per clone: two clones may share a name.
-  wt="$(git rev-parse --path-format=absolute --git-common-dir)"
-  wt="${LGTM_ROOT:A}/${${url:t}%.git}-$(cksum <<< "$wt" | cut -d' ' -f1)/$name"
+  wt="$root/$name"
 
   # A review that exists opens without the network. Not for a base that you name
   # now, or when the picker's fetch is done already ($why): then it is updated,

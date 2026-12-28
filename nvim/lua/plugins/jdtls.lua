@@ -263,7 +263,8 @@ return {
                                 "**/target/**",
                                 "**/.gradle/**",
                                 "**/bin/**",
-                                "**/.git/**",
+                                    -- A review is itself in .git (zsh/lgtm.zsh): this would exclude all of it.
+                                not root_dir:find("/.git/", 1, true) and "**/.git/**" or nil,
                             },
                         },
                     },

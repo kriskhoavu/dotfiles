@@ -299,7 +299,7 @@ Source: `zsh/git-stuff.zsh`, `zsh/lgtm.zsh`, `git/.gitconfig`
 
 ### Review a Branch
 
-`lgtm` checks the branch out in a worktree under `~/.local/share/lgtm`, so your own branch and its uncommitted changes stay as they are. Diffview shows what the branch changed since it split off. The right side is the real file, so `gd` and `gr` work there.
+`lgtm` checks the branch out in a worktree under the repo's `.git/worktrees/lgtm`, so your own branch and its uncommitted changes stay as they are. Diffview shows what the branch changed since it split off. The right side is the real file, so `gd` and `gr` work there.
 
 | Command                | What it does                                             | How to use it                                                                                                   |
 |------------------------|----------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------|

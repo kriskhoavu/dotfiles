@@ -292,11 +292,11 @@ hub_command() {
 # Names are ASCII: awk counts bytes.
 export HUB_AWK='
     function fit(s, w) { return length(s) > w ? substr(s, 1, w - 1) "…" : sprintf("%-" w "s", s) }
-    # parent/leaf of a folder. lgtm keeps a review under
-    # <repo>-<number>/<branch, / as __>: the branch says more.
+    # parent/leaf of a folder. lgtm keeps a review in
+    # .git/worktrees/lgtm/<branch, / as __>: the branch says more.
     function folder(path,   n, d, name) {
         n = split(path, d, "/"); name = (n > 2 ? d[n - 1] "/" : "") d[n]
-        if (path ~ /\/share\/lgtm\//) { name = d[n]; gsub(/__/, "/", name) }
+        if (path ~ /\/worktrees\/lgtm\//) { name = d[n]; gsub(/__/, "/", name) }
         return name
     }
     # One status column for all rows, wide enough for "stopping…".
