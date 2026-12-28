@@ -58,14 +58,80 @@ return {
 
             vim.lsp.enable({ "lua_ls", "ts_ls", "eslint", "yamlls", "bashls", "helm_ls", "gopls" }, true)
 
-            local function picker_or_builtin(picker, builtin)
-                return function()
-                    local ok, fzf = pcall(require, "fzf-lua")
-                    if ok then
-                        fzf[picker]({ jump1 = true, ignore_current_line = true })
-                    else
-                        builtin()
+            -- A server that is still starting has no client on the buffer, and the picker
+            -- only reports "no client attached". Wait for the server, then run.
+            local pending
+            local function when_ready(method, run)
+                local buf = vim.api.nvim_get_current_buf()
+                local function ready()
+                    return #vim.lsp.get_clients({ bufnr = buf, method = method }) > 0
+                end
+                local function starting()
+                    -- jdtls waits for the server of the last session before it starts.
+                    if require("ui.lsp-progress").held() then
+                        return true
                     end
+                    -- _uninitialized is private. If nvim drops it, this is false and run() reports.
+                    for _, client in ipairs(vim.lsp.get_clients({ bufnr = buf, _uninitialized = true })) do
+                        if not client.initialized then
+                            return true
+                        end
+                    end
+                    return false
+                end
+                local function cancel()
+                    if pending then
+                        pending:stop()
+                        pending:close()
+                        pending = nil
+                    end
+                end
+
+                cancel()
+                if ready() or not starting() then
+                    return run()
+                end
+
+                local win, cursor = vim.api.nvim_get_current_win(), vim.api.nvim_win_get_cursor(0)
+                -- jdtls registers its methods a moment after it attaches.
+                local grace = 10
+                local timer = vim.uv.new_timer()
+                pending = timer
+                vim.notify("LSP is starting. The jump runs when the server is ready.")
+                timer:start(
+                    200,
+                    200,
+                    vim.schedule_wrap(function()
+                        if pending ~= timer then
+                            return
+                        end
+                        local same_place = vim.api.nvim_get_current_win() == win
+                            and vim.api.nvim_get_current_buf() == buf
+                            and vim.deep_equal(vim.api.nvim_win_get_cursor(win), cursor)
+                        if same_place and not ready() then
+                            grace = starting() and grace or grace - 1
+                            if grace > 0 then
+                                return
+                            end
+                        end
+                        cancel()
+                        if same_place then
+                            run()
+                        end
+                    end)
+                )
+            end
+
+            local function picker_or_builtin(picker, method, builtin)
+                return function()
+                    when_ready(method, function()
+                        local ok, fzf = pcall(require, "fzf-lua")
+                        if ok then
+                            fzf[picker]({ jump1 = true, ignore_current_line = true })
+                        else
+                            builtin()
+                        end
+                    end)
                 end
             end
 
@@ -73,7 +139,7 @@ return {
             vim.keymap.set(
                 "n",
                 "gi",
-                picker_or_builtin("lsp_implementations", vim.lsp.buf.implementation),
+                picker_or_builtin("lsp_implementations", "textDocument/implementation", vim.lsp.buf.implementation),
                 { desc = "Go to implementation" }
             )
             vim.keymap.set("n", "gd", vim.lsp.buf.definition, { desc = "Go to definition" })
@@ -81,7 +147,7 @@ return {
             vim.keymap.set(
                 "n",
                 "gr",
-                picker_or_builtin("lsp_references", vim.lsp.buf.references),
+                picker_or_builtin("lsp_references", "textDocument/references", vim.lsp.buf.references),
                 { desc = "Find references" }
             )
             vim.keymap.set("n", "<leader>rn", vim.lsp.buf.rename, { desc = "Rename symbol" })

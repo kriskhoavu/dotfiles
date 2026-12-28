@@ -28,6 +28,7 @@ require("core.autocmds")
 require("features.window-title")
 require("ui.active-window")
 require("ui.floats")
+require("ui.lsp-progress")
 
 require("features.shortcut-help")
 require("features.terminals")
