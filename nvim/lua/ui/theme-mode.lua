@@ -51,6 +51,12 @@ local dark = {
     diff_remove_word = "#702a22",
     diff_filler = "#2c313a",
 
+    -- IntelliJ's Annotate, by the age of the commit.
+    blame_newest = "#30522b",
+    blame_middle = "#3e4245",
+    blame_oldest = "#4b2f37",
+    blame_fg = "#a9b2c0",
+
     syn_keyword = "#c678dd",
     syn_type = "#e5c07b",
     syn_parameter = "#d19e6b",
@@ -82,6 +88,11 @@ local light = {
     diff_remove = "#ebbfb5",
     diff_remove_word = "#e8a79b",
     diff_filler = "#b6ac9d",
+
+    blame_newest = "#a9c796",
+    blame_middle = "#c3b8a9",
+    blame_oldest = "#dba79c",
+    blame_fg = "#111110",
 
     -- ramp_0 must equal Ghostty's background: Normal is transparent.
     ramp_0 = "#d8ccbf",

@@ -59,17 +59,6 @@ return {
         "lewis6991/gitsigns.nvim",
         event = { "BufReadPre", "BufNewFile" },
         opts = {
-            -- Off: blame per buffer and per save is slow on long histories.
-            current_line_blame = false,
-            current_line_blame_opts = {
-                virt_text = true,
-                virt_text_pos = "eol",
-                -- No flicker on held j/k.
-                delay = 300,
-                ignore_whitespace = false,
-            },
-            current_line_blame_formatter = "  <author>, <author_time:%R> - <summary>",
-
             on_attach = function(bufnr)
                 -- false skips attach.
                 if vim.b[bufnr].bigfile then
@@ -104,7 +93,9 @@ return {
                 map("n", "<leader>hb", function()
                     gs.blame_line({ full = true })
                 end, "Blame line (full)")
-                map("n", "<leader>hB", gs.toggle_current_line_blame, "Toggle line blame")
+                map("n", "<leader>hB", function()
+                    require("features.blame-column").toggle()
+                end, "Toggle blame beside every line")
 
                 map("n", "<leader>hp", gs.preview_hunk, "Preview hunk")
                 -- Every changed file in one scrollable buffer: unstaged, then staged.
