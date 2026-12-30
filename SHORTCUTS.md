@@ -197,24 +197,26 @@ The overview lists each repo with its branch, how many files are dirty (`●`), 
 
 Note `gd`, `gr` and `gs` do something different inside the Git status tree (`\gs`) — those bindings are per-window, so there is no real clash.
 
-| Shortcut    | Mode           | What it does                                                            | How to use it                                                                                        |
-|-------------|----------------|-------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
-| `K`         | Normal         | Keyword docs: docs and type, in a float.                                | Cursor on a name. Press `K` twice to jump inside the float and scroll it.                            |
-| `gd` / `gD` | Normal         | Go to definition / Declaration: jump to where it is defined / declared. | `Ctrl-o` jumps back. `gD` matters mostly in C-like languages, where the two differ.                  |
-| `gi`        | Normal         | Go to implementation: jump to the code that implements it.              | For an interface or abstract method, this is the concrete code; `gd` would only reach the interface. |
-| `gr`        | Normal         | Go to references: everywhere this is used, as a list.                   | Check before renaming or deleting something. Pick an entry to jump there.                            |
-| `gs`        | Normal         | Go to signature: which argument am I typing?                            | Shows the function's parameters with the current one highlighted. Useful mid-call.                   |
-| `\rn`       | Normal         | ReName: rename this everywhere at once.                                 | Type the new name, press `Enter`. Renames every reference across the project, not just this file.    |
-| `\ca`       | Normal, Visual | Code action: offer fixes for the problem here.                          | Import the missing thing, fill in the interface, silence the warning. Pick from the list.            |
-| `[d` / `]d` | Normal         | Previous / next diagnostic: walk the problems in this file.             | Walk the errors instead of hunting for the squiggles.                                                |
-| `\e`        | Normal         | Error: read the full error under the cursor.                            | For messages too long to fit inline. `\ce` copies it to the clipboard.                               |
-| `\q`        | Normal         | Quick list: collect every problem into a list.                          | Then `:cnext` / `:cprev` to work through them. Better than `]d` for a long list.                     |
-| `\fm`       | Normal         | Find methods: list this file's functions, classes.                      | Needs a language server. Without one, fzf-lua only prints "no client attached".                      |
-| `\gf`       | Normal, Visual | Go format: reformat the file or the selection.                          | conform runs the formatter for the filetype, else falls back to the language server.                 |
-| `\co`       | Normal, Java   | Code organize: sort imports, drop the unused ones.                      | Java only.                                                                                           |
-| `\crv`      | Normal, Java   | Code refactor variable: extract the expression into a variable.         | Java only. Put the cursor on the expression first.                                                   |
-| `\crc`      | Normal, Java   | Code refactor constant: extract it as a constant.                       | Java only.                                                                                           |
-| `\crm`      | Visual, Java   | Code refactor method: extract the selected lines into a method.         | Java only. Select the lines first, then press it.                                                    |
+| Shortcut    | Mode           | What it does                                                            | How to use it                                                                                           |
+|-------------|----------------|-------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
+| `za`        | Normal         | Fold: close or open the block under the cursor.                         | A class, method, `if` or `else`. `zc` / `zo` close / open. In a diff the folds are the unchanged parts. |
+| `zM` / `zR` | Normal         | Fold all / unfold all.                                                  | `zr` / `zm` do one level. In a diff, `zr` shows the whole file.                                         |
+| `K`         | Normal         | Keyword docs: docs and type, in a float.                                | Cursor on a name. Press `K` twice to jump inside the float and scroll it.                               |
+| `gd` / `gD` | Normal         | Go to definition / Declaration: jump to where it is defined / declared. | `Ctrl-o` jumps back. `gD` matters mostly in C-like languages, where the two differ.                     |
+| `gi`        | Normal         | Go to implementation: jump to the code that implements it.              | For an interface or abstract method, this is the concrete code; `gd` would only reach the interface.    |
+| `gr`        | Normal         | Go to references: everywhere this is used, as a list.                   | Check before renaming or deleting something. Pick an entry to jump there.                               |
+| `gs`        | Normal         | Go to signature: which argument am I typing?                            | Shows the function's parameters with the current one highlighted. Useful mid-call.                      |
+| `\rn`       | Normal         | ReName: rename this everywhere at once.                                 | Type the new name, press `Enter`. Renames every reference across the project, not just this file.       |
+| `\ca`       | Normal, Visual | Code action: offer fixes for the problem here.                          | Import the missing thing, fill in the interface, silence the warning. Pick from the list.               |
+| `[d` / `]d` | Normal         | Previous / next diagnostic: walk the problems in this file.             | Walk the errors instead of hunting for the squiggles.                                                   |
+| `\e`        | Normal         | Error: read the full error under the cursor.                            | For messages too long to fit inline. `\ce` copies it to the clipboard.                                  |
+| `\q`        | Normal         | Quick list: collect every problem into a list.                          | Then `:cnext` / `:cprev` to work through them. Better than `]d` for a long list.                        |
+| `\fm`       | Normal         | Find methods: list this file's functions, classes.                      | Needs a language server. Without one, fzf-lua only prints "no client attached".                         |
+| `\gf`       | Normal, Visual | Go format: reformat the file or the selection.                          | conform runs the formatter for the filetype, else falls back to the language server.                    |
+| `\co`       | Normal, Java   | Code organize: sort imports, drop the unused ones.                      | Java only.                                                                                              |
+| `\crv`      | Normal, Java   | Code refactor variable: extract the expression into a variable.         | Java only. Put the cursor on the expression first.                                                      |
+| `\crc`      | Normal, Java   | Code refactor constant: extract it as a constant.                       | Java only.                                                                                              |
+| `\crm`      | Visual, Java   | Code refactor method: extract the selected lines into a method.         | Java only. Select the lines first, then press it.                                                       |
 
 ## Tmux
 
