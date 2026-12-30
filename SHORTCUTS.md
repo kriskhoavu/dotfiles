@@ -316,19 +316,19 @@ Source: `zsh/git-stuff.zsh`, `zsh/lgtm.zsh`, `git/.gitconfig`
 
 Keys in the review:
 
-| Shortcut            | What it does                                             | How to use it                                                                       |
-|---------------------|----------------------------------------------------------|-------------------------------------------------------------------------------------|
-| `j` / `k`           | Move in the file list. The diff stays as it is.          | `Tab` / `Shift-Tab` open the next / previous file from anywhere.                    |
-| `Enter`             | Open the file's diff and stay in the list.               | `l` opens it and goes into it. `o` does the same as `Enter`.                        |
-| `Ctrl-h` / `Ctrl-l` | Move between the file list, the old and the new version. |                                                                                     |
-| `]c` / `[c`         | Next / previous change in the file.                      | In the diff.                                                                        |
-| `gf`                | Open the file itself, at the same line.                  | `\2` goes back to the review. Java LSP starts only here, not in the diff.           |
-| `\b`                | Hide or show the file list.                              |                                                                                     |
-| `\ru`               | Take the new commits, or look for them.                  | A review that exists opens at once, and a message tells when there are new commits. |
-| `]r` / `[r`         | Next / previous review comment, across files.            | Only for `lgtm <number>` on Bitbucket, with a token.                                |
-| `\rl`               | List every comment, also general and outdated ones.      | `Enter` goes to the comment in the diff.                                            |
-| `\rt`               | Hide or show the comments in the diff.                   |                                                                                     |
-| `q` or `Esc`        | Close the review.                                        | `lgtm` opens it again.                                                              |
+| Shortcut            | What it does                                             | How to use it                                                                                     |
+|---------------------|----------------------------------------------------------|---------------------------------------------------------------------------------------------------|
+| `j` / `k`           | Move in the file list. The diff stays as it is.          | `Tab` / `Shift-Tab` open the next / previous file from anywhere.                                  |
+| `Enter` / `Space`   | Open the file's diff and stay in the list.               | On a folder: open or close it. `l` opens the diff and goes into it. `o` does the same as `Enter`. |
+| `Ctrl-h` / `Ctrl-l` | Move between the file list, the old and the new version. |                                                                                                   |
+| `]c` / `[c`         | Next / previous change in the file.                      | In the diff.                                                                                      |
+| `gf`                | Open the file itself, at the same line.                  | `\2` goes back to the review. Java LSP starts only here, not in the diff.                         |
+| `\b`                | Hide or show the file list.                              |                                                                                                   |
+| `\ru`               | Take the new commits, or look for them.                  | A review that exists opens at once, and a message tells when there are new commits.               |
+| `]r` / `[r`         | Next / previous review comment, across files.            | Only for `lgtm <number>` on Bitbucket, with a token.                                              |
+| `\rl`               | List every comment, also general and outdated ones.      | `Enter` goes to the comment in the diff.                                                          |
+| `\rt`               | Hide or show the comments in the diff.                   |                                                                                                   |
+| `q` or `Esc`        | Close the review.                                        | `lgtm` opens it again.                                                                            |
 
 ### Tags, Stash, Reset
 

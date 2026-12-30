@@ -44,6 +44,13 @@ local dark = {
 
     linenr_below = "#ead84e",
 
+    -- Bitbucket's diff: a line, then the changed words in it.
+    diff_add = "#1c3329",
+    diff_add_word = "#1a5a40",
+    diff_remove = "#42221f",
+    diff_remove_word = "#702a22",
+    diff_filler = "#2c313a",
+
     syn_keyword = "#c678dd",
     syn_type = "#e5c07b",
     syn_parameter = "#d19e6b",
@@ -69,6 +76,12 @@ local light = {
     inactive_linenr = "#474742",
 
     linenr_below = "#66291A",
+
+    diff_add = "#c2dcb8",
+    diff_add_word = "#a6d29d",
+    diff_remove = "#ebbfb5",
+    diff_remove_word = "#e8a79b",
+    diff_filler = "#b6ac9d",
 
     -- ramp_0 must equal Ghostty's background: Normal is transparent.
     ramp_0 = "#d8ccbf",

@@ -11,8 +11,37 @@ local function close_keys()
     }
 end
 
+-- As Bitbucket shows it: the old version is red, the new one is green. Vim has
+-- one colour for a changed line on both sides.
+local function set_diff_highlights()
+    local c = require("ui.theme-mode").colors
+    vim.api.nvim_set_hl(0, "ReviewOldLine", { bg = c.diff_remove })
+    vim.api.nvim_set_hl(0, "ReviewOldWord", { bg = c.diff_remove_word })
+    vim.api.nvim_set_hl(0, "ReviewNewLine", { bg = c.diff_add })
+    vim.api.nvim_set_hl(0, "ReviewNewWord", { bg = c.diff_add_word })
+    vim.api.nvim_set_hl(0, "ReviewFiller", { fg = c.diff_filler })
+end
+
+local function diff_winhl(side)
+    return {
+        "DiffAdd:Review" .. side .. "Line",
+        "DiffChange:Review" .. side .. "Line",
+        "DiffText:Review" .. side .. "Word",
+        "DiffTextAdd:Review" .. side .. "Word",
+        "DiffDelete:ReviewFiller",
+    }
+end
+
 local function file_panel_keys()
     local keys = close_keys()
+    table.insert(keys, {
+        "n",
+        "<space>",
+        function()
+            require("diffview.actions").select_entry()
+        end,
+        { desc = "Open the diff and stay in the list, or fold the directory" },
+    })
     -- Diffview's own Enter and `o` show the diff but stay in the list.
     table.insert(keys, {
         "n",
@@ -94,6 +123,7 @@ return {
         "sindrets/diffview.nvim",
         config = function(_, opts)
             require("diffview").setup(opts)
+            set_diff_highlights()
 
             -- The left pane has no path, so LSPs flood it. Mute until close.
             local diagnostics_were_enabled = true
@@ -111,6 +141,12 @@ return {
             })
         end,
         opts = {
+            hooks = {
+                view_post_layout = function(view)
+                    view.winopts.diff2.a.winhl = diff_winhl("Old")
+                    view.winopts.diff2.b.winhl = diff_winhl("New")
+                end,
+            },
             keymaps = {
                 view = close_keys(),
                 file_panel = file_panel_keys(),
