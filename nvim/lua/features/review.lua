@@ -93,6 +93,10 @@ local function apply()
 end
 
 function M.update()
+    if vim.env.LGTM_LOCAL == "1" then
+        notify("this is a worktree of yours, not a review: nothing to update")
+        return
+    end
     if busy then
         notify("still looking for new commits")
     elseif news then
@@ -108,17 +112,38 @@ function M.update()
     end
 end
 
+-- Diffview lists untracked files only against the index, so tell that some are
+-- missing.
+local function warn_untracked()
+    vim.system(
+        { "git", "ls-files", "--others", "--exclude-standard" },
+        { text = true },
+        vim.schedule_wrap(function(result)
+            local count = select(2, (result.stdout or ""):gsub("\n", ""))
+            if count > 0 then
+                notify(count .. " untracked file(s) not in this diff, see git status", vim.log.levels.WARN)
+            end
+        end)
+    )
+end
+
 -- base...HEAD: from where the branch split off, as a pull request shows it.
 -- --imply-local: the right side is the real file, so LSP and edits work.
+-- LGTM_LOCAL: a worktree that is not a review. LGTM_BASE is then the commit where
+-- it split off, and the files on disk show uncommitted changes too.
 function M.open(path)
     require("lazy").load({ plugins = { "diffview.nvim" } })
-    local args = { vim.env.LGTM_BASE .. "...HEAD", "--imply-local" }
+    local args = vim.env.LGTM_LOCAL == "1" and { vim.env.LGTM_BASE }
+        or { vim.env.LGTM_BASE .. "...HEAD", "--imply-local" }
     if path then
         args[#args + 1] = "--selected-file=" .. path
     end
     vim.cmd.DiffviewOpen({ args = args })
     vim.keymap.set("n", "<leader>ru", M.update, { desc = "Update the review" })
 
+    if vim.env.LGTM_LOCAL == "1" then
+        warn_untracked()
+    end
     if vim.env.LGTM_PR then
         require("features.pr-comments").start()
     end

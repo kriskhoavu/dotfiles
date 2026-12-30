@@ -1,10 +1,14 @@
 # lgtm: review a branch in a worktree of its own, so the branch you work on
 # keeps its uncommitted changes.
 #
-#   lgtm                    pick a remote branch
+#   lgtm                    pick a remote branch, or a worktree (Tab). Vim keys move, /
+#                           searches, b compares with another branch, a number opens
+#                           that pull request
 #   lgtm <branch> [base]    base defaults to the remote's default branch
 #   lgtm <number> [base]    a pull request (Bitbucket Data Center or GitHub)
 #   lgtm                    inside a review: open its diff again
+#   lgtm . [base]           the diff of the worktree you are in, with its
+#                           uncommitted changes
 #   lgtm done               remove this review, or pick one to remove
 #   lgtm token              store a Bitbucket token: a pull request then shows its
 #                           comments and is compared with its own target branch
@@ -94,16 +98,19 @@ function _lgtm_own_work() {
 # Diffview in a review. NVIM_TOOL_TAB: no session, no tree, and nvim quits with
 # Diffview (nvim/lua/features/tool-tab.lua). Not in a subshell: tmux would see
 # zsh in front, not nvim, and keep Ctrl-h/j/k/l for itself.
+# With $2, the files on disk against that commit, where $3 split off.
 function _lgtm_diff() {
   local old="$PWD" base
-  base="$(cat "$(_lgtm_note "$1" base)")" || return
+  base="${2:-$(cat "$(_lgtm_note "$1" base)")}"
+  [[ -n "$base" ]] || return
   cd -q "$1" || return
-  local -x NVIM_TOOL_TAB=review LGTM_BASE="$base" LGTM_SCRIPT="$LGTM_SCRIPT"
+  [[ -n "$TMUX" ]] && tmux set-option -w -t "$TMUX_PANE" @lgtm_base "${3:-$base}"
+  local -x NVIM_TOOL_TAB=review LGTM_BASE="$base" LGTM_SCRIPT="$LGTM_SCRIPT" LGTM_LOCAL="${2:+1}"
   # Read by nvim/lua/features/pr-comments.lua.
-  [[ "${1:t}" == pr-<-> && "$(git remote get-url origin)" != *github.com* ]] && local -x LGTM_PR="${1:t:s/pr-/}"
+  [[ "$1" == "$(_lgtm_root)"/pr-<-> && "$(git remote get-url origin)" != *github.com* ]] && local -x LGTM_PR="${1:t:s/pr-/}"
   # Read by nvim/lua/features/review.lua.
   local -a fresh=("$(_lgtm_note "$1" fresh)"(Nms-60))
-  [[ -z "$fresh" && -e "$(_lgtm_note "$1" ref)" ]] && local -x LGTM_CHECK=1
+  [[ -z "$2$fresh" && -e "$(_lgtm_note "$1" ref)" ]] && local -x LGTM_CHECK=1
   nvim
   cd -q "$old"
 }
@@ -145,32 +152,74 @@ function _lgtm_token() {
   _lgtm_api "branches?limit=1" >/dev/null && echo "lgtm: the token works"
 }
 
-# The remote branches as a table for fzf, newest first: the branch, a tab, then
-# the row. The first line is the header. "New" counts the commits not in base.
-# Only branches of the last LGTM_DAYS days with new commits, or all with $2.
-function _lgtm_table() {
-  local base="$1" all="$2" line b age author ahead subject
-  local -a rows f
-  local -i wb=6 wa=6 max=$(( COLUMNS * 45 / 100 ))
-  local sep=$'\e[90m │ \e[0m'
+# The rows of the picker before the layout, newest first. Fields between tabs: key,
+# name, age, who, commits not in base, last commit. $2 is the picker's tab:
+#   Branches    remote branches of the last LGTM_DAYS days with new commits
+#   Worktrees   the other worktrees of this repo. The key is the path
+# or Base: base itself, then all other remote branches.
+function _lgtm_rows() {
+  local base="$1" all commit here root line wt head who name
+  local -a wts heads whos f
+  local -A info
+  local -i i
+  if [[ "$2" == Base ]]; then
+    git for-each-ref "refs/remotes/$base" --format="%(refname:lstrip=3)%09%(refname:lstrip=3)%09%(committerdate:relative)%09%(authorname)%090%09%(subject)"
+    all=1
+  fi
+  if [[ "$2" != Worktrees ]]; then
+    # The commit, not the name: ahead-behind fails on a name with a bracket.
+    commit="$(git rev-parse "$base^{commit}")" || return
+    git for-each-ref --sort=-committerdate refs/remotes/origin --exclude=refs/remotes/origin/HEAD \
+      --format="%(refname:lstrip=3)%09%(committerdate:relative)%09%(authorname)%09%(ahead-behind:$commit)%09%(committerdate:unix)%09%(subject)" |
+      awk -F'\t' -v OFS='\t' -v base="$base" -v all="$all" -v since=$(( $(date +%s) - LGTM_DAYS * 86400 )) '
+        "origin/" $1 != base && (all || ($5 >= since && $4 !~ /^0 /)) { sub(/ .*/, "", $4); print $1, $1, $2, $3, $4, $6 }'
+    return
+  fi
 
-  rows=("${(@f)$(git for-each-ref --sort=-committerdate refs/remotes/origin --exclude=refs/remotes/origin/HEAD \
-    --format="%(refname:lstrip=3)%09%(committerdate:relative)%09%(authorname)%09%(ahead-behind:$base)%09%(committerdate:unix)%09%(subject)" |
-    awk -F'\t' -v all="$all" -v since=$(( $(date +%s) - LGTM_DAYS * 86400 )) 'all || ($5 >= since && $4 !~ /^0 /)')}")
+  here="$(git rev-parse --show-toplevel)" root="$(_lgtm_root)"
+  git worktree list --porcelain | while IFS= read -r line; do
+    case "$line" in
+      "worktree "*) wt="${line#worktree }" head="" who="no branch" ;;
+      "HEAD "*) head="${line#HEAD }" ;;
+      "branch "*) who="${line#branch refs/heads/}" ;;
+      # A blank line ends a worktree. One without a commit has a HEAD of zeros.
+      "") [[ -e "$wt/.git" && "$wt" != "$here" && "$head" == *[1-9a-f]* ]] && wts+=("$wt") heads+=("$head") whos+=("$who") ;;
+    esac
+  done
+  (( $#wts )) || return 0
+  # One git log for all: a git call per worktree adds up.
+  git log --no-walk=unsorted --format='%H%x09%ct%x09%cr%x09%s' $heads |
+    while IFS= read -r line; do info[${line%%$'\t'*}]="${line#*$'\t'}"; done
+  for i in {1..$#wts}; do
+    name="${wts[i]:t}" who="$whos[i]"
+    [[ "$wts[i]" == "$root"/* ]] && name="${name//__//}" who="lgtm review"
+    f=("${(@ps:\t:)info[$heads[i]]}")
+    print -r -- "$f[1]"$'\t'"$wts[i]"$'\t'"$name"$'\t'"$f[2]"$'\t'"$who"$'\t'"$(git rev-list --count "$base..$heads[i]")"$'\t'"$f[3]"
+  done | sort -rn | cut -f2-
+}
+
+# Those rows as a table for fzf: the key, a tab, then the row. The first line is
+# the header.
+function _lgtm_table() {
+  local line b age author sep=$'\e[90m │ \e[0m' first=Branch second=Author
+  local -a rows f
+  local -i wb=8 wa=6 amax=18 max=$(( COLUMNS * 45 / 100 ))
+  [[ "$2" == Worktrees ]] && first=Worktree second=Branch amax=$(( COLUMNS * 30 / 100 ))
+
+  rows=("${(@f)$(_lgtm_rows "$1" "$2")}")
   for line in $rows; do
     f=("${(@ps:\t:)line}")
-    (( ${(m)#f[1]} > wb )) && wb=${(m)#f[1]}
-    (( ${(m)#f[3]} > wa )) && wa=${(m)#f[3]}
+    (( ${(m)#f[2]} > wb )) && wb=${(m)#f[2]}
+    (( ${(m)#f[4]} > wa )) && wa=${(m)#f[4]}
   done
   (( wb > max )) && wb=max
-  (( wa > 18 )) && wa=18
+  (( wa > amax )) && wa=amax
 
   # (mr:n:) pads or cuts to n columns, and (m) counts wide letters right.
-  print -r -- $'\t'"${(mr:wb:):-Branch}$sep${(ml:4:):-Age}$sep${(mr:wa:):-Author}$sep${(ml:3:):-New}${sep}Last commit"
+  print -r -- $'\t'"${(mr:wb:):-$first}$sep${(ml:4:):-Age}$sep${(mr:wa:):-$second}$sep${(ml:3:):-New}${sep}Last commit"
   for line in $rows; do
     f=("${(@ps:\t:)line}")
-    b=$f[1] age=$f[2] author=$f[3] ahead=${f[4]%% *} subject=$f[6]
-    [[ "origin/$b" == "$base" ]] && continue
+    b=$f[2] age=$f[3] author=$f[4]
     # "3 days ago" -> 3d, "2 months ago" -> 2mo
     age=${age%% ago*}; age=${age%%,*}
     case $age in
@@ -179,30 +228,174 @@ function _lgtm_table() {
     esac
     (( ${(m)#b} > wb )) && b="${(mr:wb-1:)b}…"
     (( ${(m)#author} > wa )) && author="${(mr:wa-1:)author}…"
-    print -r -- "$f[1]"$'\t'"${(mr:wb:)b}$sep"$'\e[33m'"${(ml:4:)age}$sep"$'\e[36m'"${(mr:wa:)author}$sep"$'\e[32m'"${(ml:3:)ahead}$sep$subject"
+    print -r -- "$f[1]"$'\t'"${(mr:wb:)b}$sep"$'\e[33m'"${(ml:4:)age}$sep"$'\e[36m'"${(mr:wa:)author}$sep"$'\e[32m'"${(ml:3:)f[5]}$sep$f[6]"
   done
 }
 
-# Fetch, then print the table again. fzf runs this behind the open picker. $2 gets
-# a line when the fetch worked. The prompt tells if Tab asked for all branches.
-function _lgtm_refresh() {
-  [[ -s "$2" ]] || { _lgtm_fetch_silent 2>/dev/null && echo ok > "$2"; }
-  _lgtm_table "$1" ${${(M)FZF_PROMPT:#All*}:+all}
+LGTM_TABS=(Branches Worktrees)
+
+# As in the tmux hubs: letters are vim keys until "/" opens the search. A digit or
+# "#" opens it too, for a pull request.
+LGTM_LETTERS="/,#,j,k,g,G,h,l,b,q,0,1,2,3,4,5,6,7,8,9"
+LGTM_SEARCH="show-input+unbind($LGTM_LETTERS)"
+LGTM_NORMAL="hide-input+rebind($LGTM_LETTERS)"
+
+# The picker keeps its state in files of one folder, $1 in the functions below:
+#   tab       the open tab
+#   base      the remote's default branch
+#   item      exists while the list shows branches to compare with. What to review:
+#             a branch, the path of a worktree, or #<pull request>
+#   query     what you typed before that list opened
+#   pos       the line of the cursor at that time
+#   fetched   has a line when the fetch worked
+#   pick      the result, as in item
+#   chosen    the branch to compare it with, if you picked one
+
+# The table for that state. With $2, fetch first. The keys of the bases start with
+# "base:", so a fast Enter on the list before does not count for the next one.
+function _lgtm_view() {
+  local base="$(<"$1/base")"
+  [[ -z "$2" || -s "$1/fetched" ]] || { _lgtm_fetch_silent 2>/dev/null && echo ok > "$1/fetched"; }
+  if [[ -e "$1/item" ]]; then _lgtm_table "$base" Base | sed '2,$s/^/base:/'; else _lgtm_table "$base" "$(<"$1/tab")"; fi
 }
 
-# Pick a branch from the last fetch at once, while a new fetch runs. Prints it.
+# No brackets in the prompt and the footer: they end the fzf action.
+function _lgtm_prompt() {
+  local item
+  [[ -e "$1/item" ]] || { print -rn -- "Review > "; return; }
+  item="$(<"$1/item")"
+  [[ "$item" == /* ]] && item="${${item:t}//__//}"
+  print -rn -- "Compare ${item//[()]/} with > "
+}
+
+function _lgtm_footer() {
+  local tab base="$(<"$1/base")"
+  local -a out
+  if [[ -e "$1/item" ]]; then
+    print -rn -- $'\e[1;38;5;208m'"${"$(_lgtm_prompt "$1")"% > }"$'\e[0m   \e[90mEnter: open the diff | /: search | Esc: back\e[0m'
+    return
+  fi
+  for tab in $LGTM_TABS; do
+    [[ "$tab" == "$(<"$1/tab")" ]] && out+=($'\e[1;38;5;208m'"★ $tab"$'\e[0m') || out+=($'\e[90m'"$tab"$'\e[0m')
+  done
+  print -rn -- "${(pj: \e[90m|\e[0m :)out}"$'   \e[90mEnter: compare with '"${${base#origin/}//[()]/}"$' | b: with another branch | /: search | Number: pull request\e[0m'
+}
+
+# The pull request in the query $2, or nothing. $1 is the row under the cursor:
+# 789 means that row when its name has 789. #789 is always a pull request.
+function _lgtm_typed_pr() {
+  local key="$1" query="${2// /}"
+  [[ "$key" == /* ]] && key="${key:t}"
+  [[ "$query" == \#<-> || ( "$query" == <-> && "$key" != *"$query"* ) ]] && print -r -- "${query#\#}"
+}
+
+# What a key does. Prints the actions for fzf. $3 is the row, $4 the query.
+function _lgtm_key() {
+  local state="$1" item pr load="source ${(q)LGTM_SCRIPT}; _lgtm_view ${(q)1}" query="clear-query+first+$LGTM_NORMAL"
+  if [[ "$2" != loaded && "$3" != base:* ]]; then
+    pr="$(_lgtm_typed_pr "$3" "$4")"
+    # A fast key after a new tab still has a row of the tab before: ignore it.
+    [[ "$(<"$state/tab")" == Worktrees ]] && item="${(M)3:#/*}" || item="${3:#/*}"
+    [[ -n "$pr" ]] && item="#$pr"
+  fi
+  case "$2" in
+    loaded)
+      if [[ -e "$state/pos" && ! -e "$state/item" ]]; then
+        print -rn -- "pos($(<"$state/pos"))"
+        rm "$state/pos"
+      fi
+      [[ -s "$state/fetched" ]] || print -rn -- "+reload-sync($load fetch)"
+      return ;;
+    next | previous)
+      [[ -e "$state/item" ]] && return
+      local -i step=0
+      [[ "$2" == previous ]] && step=$(( $#LGTM_TABS - 2 ))
+      print -r -- "$LGTM_TABS[$(( (${LGTM_TABS[(Ie)$(<"$state/tab")]} + step) % $#LGTM_TABS + 1 ))]" > "$state/tab"
+      query="" ;;
+    choose)
+      [[ -n "$item" && ! -e "$state/item" ]] || return
+      print -r -- "$item" > "$state/item"
+      print -r -- "$4" > "$state/query"
+      print -r -- "${FZF_POS:-1}" > "$state/pos" ;;
+    enter)
+      if [[ -e "$state/item" ]]; then
+        [[ "$3" == base:* ]] || return
+        print -r -- "origin/${3#base:}" > "$state/chosen"
+        item="$(<"$state/item")"
+      fi
+      [[ -n "$item" ]] || return
+      print -r -- "$item" > "$state/pick"
+      print abort
+      return ;;
+    escape)
+      if [[ "$FZF_INPUT_STATE" == enabled ]]; then
+        # The cursor stays on the line that you found.
+        print -r -- "track-current+clear-query+$LGTM_NORMAL"
+        return
+      fi
+      [[ -e "$state/item" ]] || { print abort; return; }
+      rm "$state/item"
+      query="clear-query"
+      [[ -n "$(<"$state/query")" ]] && query="$LGTM_SEARCH+transform-query(cat ${(q)state}/query)" ;;
+  esac
+  # A reload stops a fetch that still runs, so the next load starts it again.
+  [[ -s "$state/fetched" && "$2" != escape ]] || print -rn -- "rebind(load)+"
+  print -r -- "${query:+$query+}change-prompt($(_lgtm_prompt "$state"))+change-footer($(_lgtm_footer "$state"))+reload-sync($load)"
+}
+
+function _lgtm_preview() {
+  local state="$1" key="$2" pr item base="$(<"$1/base")"
+  local -a log=(log --color=always --format='%C(yellow)%h%Creset %s %C(dim)%an, %ar%Creset' -50)
+  if [[ -e "$state/item" ]]; then
+    [[ "$key" == base:* ]] || return
+    key="${key#base:}" item="$(<"$state/item")"
+    case "$item" in
+      \#<->) print -r -- "Enter: compare pull request ${item#\#} with $key" ;;
+      /*) git -C "$item" $log "origin/$key..HEAD" ;;
+      *) git $log "origin/$key..origin/$item" ;;
+    esac
+    return
+  fi
+  pr="$(_lgtm_typed_pr "$key" "$3")"
+  if [[ -n "$pr" ]]; then
+    print -r -- "Enter: open pull request $pr"
+  elif [[ "$key" == /* ]]; then
+    # No lock: fzf kills the preview, and a lock left behind blocks a commit.
+    git --no-optional-locks -C "$key" -c color.status=always status --short
+    git -C "$key" $log "$base..HEAD"
+  elif [[ -n "$key" && "$key" != base:* ]]; then
+    git $log "$base..origin/$key"
+  fi
+}
+
+# Pick from the last fetch at once, while a new fetch runs. The result is in the
+# files of the folder $2.
 function _lgtm_pick() {
-  local base="$1" fetched="$2" row load="source ${(q)LGTM_SCRIPT}; "
-  row="$(_lgtm_table "$base" |
-    COLUMNS=$COLUMNS fzf --ansi --reverse --height=70% --delimiter=$'\t' --with-nth=2 --header-lines=1 --info=inline-right \
-      --prompt="Review against $base > " \
+  local state="$2" load="source ${(q)LGTM_SCRIPT}; " key bind
+  local -a binds
+  print -r -- "$1" > "$state/base"
+  print -r -- $LGTM_TABS[1] > "$state/tab"
+  for key bind in tab,l next shift-tab,h previous ctrl-b,b choose enter enter esc escape; do
+    binds+=(--bind="${key}:transform($load _lgtm_key ${(q)state} $bind {1} {q})")
+  done
+  for key in \# {0..9}; do
+    binds+=(--bind="${key}:$LGTM_SEARCH+change-query($key)")
+  done
+  binds+=(
+    --bind="/:$LGTM_SEARCH"
+    --bind="j:down,k:up,g:first,G:last,q:abort"
+    --bind="ctrl-d:half-page-down"
+    --bind='ctrl-u:transform:[[ $FZF_INPUT_STATE == hidden ]] && echo half-page-up || echo unix-line-discard'
+  )
+  _lgtm_view "$state" |
+    COLUMNS=$COLUMNS fzf --ansi --reverse --height=70% --delimiter=$'\t' --with-nth=2 --header-lines=1 --info=inline-right --no-input \
+      --prompt="$(_lgtm_prompt "$state")" \
+      --footer="$(_lgtm_footer "$state")" \
       --with-shell='zsh -fc' \
-      --bind="load:unbind(load)+reload-sync($load _lgtm_refresh ${(q)base} ${(q)fetched})" \
-      --bind="tab:change-prompt(All against $base > )+reload-sync($load _lgtm_table ${(q)base} all)+rebind(load)" \
-      --footer="Last $LGTM_DAYS days, not merged. Tab: all branches" \
-      --preview="git log --color=always --format='%C(yellow)%h%Creset %s %C(dim)%an, %ar%Creset' -50 $base..origin/{1}" \
-      --preview-window=down,35%)" || return
-  print -r -- "${row%%$'\t'*}"
+      --bind="load:unbind(load)+transform($load _lgtm_key ${(q)state} loaded)" \
+      $binds \
+      --preview="$load _lgtm_preview ${(q)state} {1} {q}" \
+      --preview-window=down,35%
 }
 
 # The tmux window of a review, as "<window id> <tty>".
@@ -219,6 +412,13 @@ function _lgtm_window() {
 function _lgtm_in_nvim() {
   local win="$(_lgtm_window "$1")"
   [[ -n "$win" ]] && ps -o comm= -t "${win#* }" | grep -q nvim
+}
+
+# The base of a review: the one its open diff has, or the one in its note.
+function _lgtm_shown_base() {
+  local win="$(_lgtm_window "$1")" base
+  _lgtm_in_nvim "$1" && base="$(tmux show-options -wqv -t "${win%% *}" @lgtm_base)"
+  print -r -- "${base:-$(cat "$(_lgtm_note "$1" base)" 2>/dev/null)}"
 }
 
 function _lgtm_done() {
@@ -310,6 +510,7 @@ function _lgtm_update() {
   why="$(_lgtm_own_work "$wt")"
   [[ -n "$why" ]] && { echo "the review has $why" >&2; return 1; }
   _lgtm_checkout "$wt" "$next[1]" || return
+  [[ -n "$TMUX" ]] && tmux set-option -w -t "$TMUX_PANE" @lgtm_base "$next[2]"
   print -r -- "$next[2]" | tee "$(_lgtm_note "$wt" base)"
 }
 
@@ -328,19 +529,27 @@ function _lgtm_new_window() {
   print -r -- "$win"
 }
 
-# Show a review: in its window, or here without tmux.
+# Show a review or another worktree: in its window, or here without tmux. $2 is a
+# base that you named.
 function _lgtm_open() {
-  local wt="$1" win
+  local wt="$1" base="$2" win
+  local -a run=(lgtm)
+  [[ -n "$base" || "$wt" != "$(_lgtm_root)"/* ]] && run+=(. $base)
   if [[ -z "$TMUX" ]]; then
-    _lgtm_diff "$wt"
+    ( cd -q "$wt" && $run )
     return
   fi
   win="$(_lgtm_window "$wt")"
   win="${win%% *}"
+  # An open diff keeps its base, so do not show it as the one you asked for.
+  if [[ -n "$base" && -n "$win" && "$(tmux show-options -wqv -t "$win" @lgtm_base)" != "$base" ]] && _lgtm_in_nvim "$wt"; then
+    _lgtm_end "this worktree is open against another base, close that diff first (q)"
+    return 1
+  fi
   [[ -n "$win" ]] || win="$(_lgtm_new_window "$wt")" || return
   # Not when nvim runs there. Ctrl-u: a half-typed line must not run.
   if [[ "$(tmux display-message -p -t "$win" '#{pane_current_command}')" == zsh ]]; then
-    tmux send-keys -t "$win" C-u " cd ${(q)wt} && lgtm" Enter
+    tmux send-keys -t "$win" C-u " cd ${(q)wt} && ${(j: :)${(@q)run}}" Enter
   fi
   tmux select-window -t "$win" \; switch-client -t "$(tmux display-message -p -t "$win" '#{session_id}')"
 }
@@ -359,10 +568,10 @@ function lgtm() {
   [[ "$1" == done ]] && { _lgtm_done; return; }
   [[ "$1" == token ]] && { _lgtm_token; return; }
 
-  local what="$1" base="$2" root="$(_lgtm_root)" url ref name commit wt why fetched new api
+  local what="$1" base="$2" root="$(_lgtm_root)" url ref name commit wt why state new api
   local -a notes
   wt="$(git rev-parse --show-toplevel)"
-  if [[ -z "$what" && "$wt" == "$root"/* ]]; then
+  if [[ ( -z "$what" || "$what" == . && -z "$base" ) && "$wt" == "$root"/* ]]; then
     _lgtm_diff "$wt"
     return
   fi
@@ -373,12 +582,45 @@ function lgtm() {
       { echo "lgtm: no default branch known, run: git remote set-head origin --auto" >&2; return 1; }
   fi
 
+  if [[ "$what" == . ]]; then
+    git rev-parse --quiet --verify "refs/remotes/origin/$base" >/dev/null && base="origin/$base"
+    git rev-parse --quiet --verify "$base^{commit}" >/dev/null || { _lgtm_end "unknown base $base"; return 1; }
+    commit="$(git merge-base "$base" HEAD)" || { _lgtm_end "nothing in common with $base"; return 1; }
+    # Here only without tmux, or in the worktree's own window.
+    if [[ -n "$TMUX" && ( -n "$NVIM" || "$(tmux display-message -p -t "$TMUX_PANE" '#{@lgtm}')" != "$wt" ) ]]; then
+      _lgtm_open "$wt" "${2:+$base}"
+      return
+    fi
+    _lgtm_diff "$wt" "$commit" "$base"
+    return
+  fi
+
   if [[ -z "$what" ]]; then
-    fetched="$(mktemp)"
-    what="$(_lgtm_pick "$base" "$fetched")"
-    why="$(<"$fetched")"
-    rm -f "$fetched"
+    state="$(mktemp -d)" || return
+    # The window can close under the picker.
+    setopt local_options local_traps
+    trap "rm -rf ${(q)state}; exit 129" HUP
+    _lgtm_pick "$base" "$state"
+    what="$(cat "$state/pick" 2>/dev/null)" why="$(cat "$state/fetched" 2>/dev/null)"
+    # A base picked there counts as one that you named.
+    [[ -e "$state/chosen" ]] && base="$(<"$state/chosen")" && 2="$base"
+    rm -rf "$state"
+    trap - HUP
     [[ -n "$what" ]] || return 0
+    if [[ "$what" == "$root"/* ]]; then
+      ref="$(cat "$(_lgtm_note "$what" ref)")" || return
+      if [[ -z "$2" && ( "$ref" != refs/heads/* || "$(_lgtm_shown_base "$what")" == "$base" ) ]]; then
+        _lgtm_open "$what"
+        return
+      fi
+      # Against another base: the same as its branch or pull request.
+      [[ "$ref" == refs/heads/* ]] && what="${ref#refs/heads/}" || what="#${what:t:s/pr-/}"
+    elif [[ "$what" == /* ]]; then
+      _lgtm_open "$what" "$base"
+      return
+    fi
+    # The picker's fetch has no pull requests.
+    [[ "$what" == \#<-> ]] && what="${what#\#}" why=""
   fi
   if [[ "$what" == <-> ]]; then
     # Both servers publish a request's head as a ref; only the name differs.
@@ -391,6 +633,22 @@ function lgtm() {
     name="${what//\//__}"
   fi
   wt="$root/$name"
+
+  # The picker tells the base, so a review with another one takes that. A pull
+  # request keeps its own target.
+  if [[ -n "$state" && "$ref" == refs/heads/* && -d "$wt" && "$(_lgtm_shown_base "$wt")" != "$base" ]]; then
+    2="$base"
+  fi
+
+  # A new base never goes under a running nvim.
+  if [[ -n "$2" ]] && _lgtm_in_nvim "$wt"; then
+    if [[ "$(_lgtm_shown_base "$wt")" == (origin/|)"$base" ]]; then
+      _lgtm_open "$wt"
+      return
+    fi
+    _lgtm_end "$what is open against another base, close that diff first (q)"
+    return 1
+  fi
 
   # A review that exists opens without the network. Not for a base that you name
   # now, or when the picker's fetch is done already ($why): then it is updated,
