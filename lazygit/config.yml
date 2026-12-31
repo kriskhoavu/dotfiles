@@ -13,7 +13,6 @@ gui:
   showFileTree: true
   showRandomTip: true
   border: rounded
-
 # delta renders the diffs. It lives here, not in the theme halves, so a lazygit
 # started outside the `lazygit` wrapper -- a script, a bare shell, another tool
 # spawning it -- still gets delta rather than lazygit's own renderer. Only the
@@ -29,8 +28,9 @@ git:
   autoFetch: false
   # Panel [0] when a branch is selected in [3]: one line per commit, then the
   # files it changed (--stat), so a branch reads without opening each commit.
-  branchLogCmd: "git log --color=always --stat --format='%C(yellow)%h%C(auto)%d %s %C(dim)%ar · %an' {{branchName}} --"
+  branchLogs:
+    - customLogCommand: "git log --color=always --stat --format='%C(yellow)%h%C(auto)%d %s %C(dim)%ar · %an' {{branchName}} --"
+    - {}
   diffRenderers:
     - colorArg: always
       command: delta --dark --paging=never --side-by-side --width=$COLUMNS
-
