@@ -44,21 +44,23 @@ Every float in this config is built by one function (`nvim/lua/ui/floats.lua`), 
 
 **What they all share**
 
-| Shortcut        | What it does                 | How to use it                                                                           |
-|-----------------|------------------------------|-----------------------------------------------------------------------------------------|
-| `✕` (click)     | Close or hide the float.     | Top right of every float. Does whatever pressing the float's own key again would do.    |
-| `Ctrl-h/j/k/l`  | Move between **tmux panes**. | Never moves to a Neovim window: a float left behind the editor cannot be reached again. |
-| `Alt-1`-`Alt-9` | Nothing, deliberately.       | tmux takes these for its own windows before Neovim sees them.                           |
+| Shortcut        | What it does                            | How to use it                                                                           |
+|-----------------|-----------------------------------------|-----------------------------------------------------------------------------------------|
+| `✕` (click)     | Close or hide the float.                | Top right of every float. Does whatever pressing the float's own key again would do.    |
+| `Ctrl-h/j/k/l`  | Move between **tmux panes**.            | Never moves to a Neovim window: a float left behind the editor cannot be reached again. |
+| `Alt-1`-`Alt-9` | Jump to that tab, in a float with tabs. | In a float without tabs, tmux takes these for its own windows.                          |
 
 They are also centred at a ratio of the editor rather than a fixed size, share their colours with the tmux status bar, and turn off `scrolloff` so a full-width TUI is never scrolled out of alignment. `:help` opens as a float too, but is deliberately *not* modal — it is a place you read and leave.
 
 **In a tabbed float** (`\4`, `\?`)
 
-| Shortcut           | What it does               | How to use it                                                                                                   |
-|--------------------|----------------------------|-----------------------------------------------------------------------------------------------------------------|
-| `Ctrl-Opt-<digit>` | Jump straight to that tab. | The digit on the chip is the digit you press. Works inside a lazygit tab, where plain digits belong to lazygit. |
-| `Alt-h` / `Alt-l`  | Previous / next tab.       | Wraps around through the first tab.                                                                             |
-| Click a tab        | Jump to it.                | The whole chip is clickable, rounded ends included.                                                             |
+| Shortcut          | What it does               | How to use it                                                                                                                                     |
+|-------------------|----------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Alt-<digit>`     | Jump straight to that tab. | The digit on the chip is the digit you press. Works inside a lazygit tab, where plain digits belong to lazygit. `Ctrl-Opt-<digit>` does the same. |
+| `Alt-h` / `Alt-l` | Previous / next tab.       | Wraps around through the first tab.                                                                                                               |
+| Click a tab       | Jump to it.                | The whole chip is clickable, rounded ends included.                                                                                               |
+
+tmux owns `Alt-<digit>`, so Neovim marks its pane with `@float_tabs` while such a float has the focus (`nvim/lua/ui/float-tabs.lua`). tmux then passes the key on. When the float closes, the keys change tmux windows again.
 
 `Ctrl-Opt-<digit>` needs three things, and all three are in this repo: `ghostty/config.ghostty` sends the CSI-u form explicitly (a terminal has no control code for that combination, so nothing would be transmitted at all), `tmux/.tmux.conf` sets `extended-keys on` with the `extkeys` feature so tmux re-encodes it, and Neovim reads it as `<C-M-digit>`.
 
@@ -174,20 +176,20 @@ Source: `nvim/lua/features/multi-repo-lazygit.lua`
 
 Every git action inside a repo tab is lazygit's own — stage with `space`, commit with `c`, amend with `A`, push with `P`, drill into hunks with `Enter`. Nothing is reimplemented here; the module only draws the tabs and the overview, because a single lazygit can only ever show one repo.
 
-| Shortcut           | Mode             | What it does                                 | How to use it                                                                                                                                     |
-|--------------------|------------------|----------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------|
-| `\4`               | Normal, Terminal | Open or hide the org float.                  | Hiding keeps every repo's lazygit running, so `\4` returns to the same tab.                                                                       |
-| `Ctrl-Opt-<digit>` | Any tab          | Jump to that repo; `0` is the overview.      | Works inside a repo tab too. Returning to the overview puts the cursor on the repo you came from.                                                 |
-| `Alt-h` / `Alt-l`  | Any tab          | Previous / next repo.                        | Wraps around through the overview.                                                                                                                |
-| `1`-`9`            | Overview         | Jump to that repo.                           | On the overview the digits need no modifier, since lazygit is not listening there.                                                                |
-| `Enter`            | Overview         | Open the repo under the cursor.              | Its lazygit starts on first visit, not before.                                                                                                    |
-| `r`                | Overview         | Refresh: re-read every repo's status.        | Counts also refresh on their own each time you switch tabs.                                                                                       |
-| `q`                | Overview         | Quit: close the float.                       | Same as `\4`, as is the `✕`.                                                                                                                      |
-| `:OrgGit`          | Command          | Open the float, optionally for another root. | `:OrgGit ~/some/other/org` switches roots, and that choice sticks across `\4`; a bare `:OrgGit` hands the float back to the directory you are in. |
+| Shortcut          | Mode             | What it does                                 | How to use it                                                                                                                                     |
+|-------------------|------------------|----------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------|
+| `\4`              | Normal, Terminal | Open or hide the org float.                  | Hiding keeps every repo's lazygit running, so `\4` returns to the same tab.                                                                       |
+| `Alt-<digit>`     | Any tab          | Jump to that repo; `0` is the overview.      | Works inside a repo tab too, and so does `Ctrl-Opt-<digit>`. Returning to the overview puts the cursor on the repo you came from.                 |
+| `Alt-h` / `Alt-l` | Any tab          | Previous / next repo.                        | Wraps around through the overview.                                                                                                                |
+| `1`-`9`           | Overview         | Jump to that repo.                           | On the overview the digits need no modifier, since lazygit is not listening there.                                                                |
+| `Enter`           | Overview         | Open the repo under the cursor.              | Its lazygit starts on first visit, not before.                                                                                                    |
+| `r`               | Overview         | Refresh: re-read every repo's status.        | Counts also refresh on their own each time you switch tabs.                                                                                       |
+| `q`               | Overview         | Quit: close the float.                       | Same as `\4`, as is the `✕`.                                                                                                                      |
+| `:OrgGit`         | Command          | Open the float, optionally for another root. | `:OrgGit ~/some/other/org` switches roots, and that choice sticks across `\4`; a bare `:OrgGit` hands the float back to the directory you are in. |
 
 Everything the float shares with the others — the `✕`, the modal `Ctrl-hjkl`, how the tab keys are carried from the keyboard — is in [Floating Windows](#floating-windows).
 
-**Why not plain digits.** A repo tab is a live lazygit, and it binds nearly everything: the digits focus its panels, `[` / `]` switch panel tabs, `Tab` cycles, and every Ctrl key except `g`, `n`, `q`, `v` and `x` is taken. `Ctrl-Left` / `Ctrl-Right` belong to macOS Spaces, and tmux takes `Alt-<digit>`. `Ctrl-Opt-<digit>` is free of all of it.
+**Why not plain digits.** A repo tab is a live lazygit, and it binds nearly everything: the digits focus its panels, `[` / `]` switch panel tabs, `Tab` cycles, and every Ctrl key except `g`, `n`, `q`, `v` and `x` is taken. `Ctrl-Left` / `Ctrl-Right` belong to macOS Spaces. `Alt-<digit>` is free in lazygit, and tmux gives it up while the float has the focus.
 
 The overview lists each repo with its branch, how many files are dirty (`●`), how far it is ahead or behind (`↑` / `↓`), and its last commit subject. The tabline carries the same badges, so you can see which repos need attention without leaving the tab you are in.
 
@@ -238,8 +240,8 @@ Prefix key: `Ctrl-a`.
 | `Ctrl-a T`              | Theme: flip light/dark everywhere.         | Neovim picks it up after a restart.                                                                                                       |
 | `Ctrl-a L`              | cLear: clear the screen and scrollback.    | In nested tmux, use `Ctrl-a Ctrl-a L`.                                                                                                    |
 | `Ctrl-a Left/Right`     | Previous / next tmux window.               | Also works with `Ctrl-a Ctrl-Left/Right`.                                                                                                 |
-| `⌥1`-`⌥8`               | Jump to tmux window 1-8.                   | No prefix. tmux takes these before nvim.                                                                                                  |
-| `⌥9`                    | Jump to the last tmux window.              | Highest-numbered window, however many.                                                                                                    |
+| `⌥1`-`⌥8`               | Jump to tmux window 1-8.                   | No prefix. While a Neovim float with tabs (`\4`, `\?`) has the focus, they pick its tab instead.                                          |
+| `⌥9`                    | Jump to the last tmux window.              | Highest-numbered window, however many. In a float with tabs: tab 9.                                                                       |
 | `Ctrl-a c`              | Create: a new tmux window.                 | Starts in current pane path.                                                                                                              |
 | `Ctrl-Alt-<digit>`      | Passed through to the program.             | `extended-keys` is on, so Neovim can bind combinations a plain terminal cannot encode.                                                    |
 | `Ctrl-a G`              | Git repos: a window per repo in a folder.  | Prompts for a root (prefilled with fen); one window per `<root>/*/.git`, each a shell in that repo. Re-running only adds what is missing. |

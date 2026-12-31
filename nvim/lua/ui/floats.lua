@@ -32,19 +32,23 @@ function M.keep_focus_inside(buf, label, nav)
     end
 
     local dead = {}
-    for i = 1, 9 do
-        dead[#dead + 1] = "<A-" .. i .. ">"
-    end
 
     if nav and nav.jump then
         for i = 0, 9 do
-            vim.keymap.set({ "n", "t" }, "<C-M-" .. i .. ">", function()
-                nav.jump(i)
-            end, {
-                buffer = buf,
-                silent = true,
-                desc = "Tab " .. i .. " in " .. (label or "this float"),
-            })
+            for _, mod in ipairs({ "A", "C-M" }) do
+                vim.keymap.set({ "n", "t" }, "<" .. mod .. "-" .. i .. ">", function()
+                    nav.jump(i)
+                end, {
+                    buffer = buf,
+                    silent = true,
+                    desc = "Tab " .. i .. " in " .. (label or "this float"),
+                })
+            end
+        end
+        require("ui.float-tabs").mark(buf)
+    else
+        for i = 1, 9 do
+            dead[#dead + 1] = "<A-" .. i .. ">"
         end
     end
 

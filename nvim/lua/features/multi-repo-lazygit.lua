@@ -350,7 +350,7 @@ local function render_overview()
     end
 
     lines[#lines + 1] = ""
-    local footer = "  \u{23ce} open    r refresh    q close        anywhere: C-M-0-9   M-h / M-l"
+    local footer = "  \u{23ce} open    r refresh    q close        anywhere: M-0-9   M-h / M-l"
     lines[#lines + 1] = footer
     mark(#lines - 1, 0, #footer, "OrgGitFooter")
 
