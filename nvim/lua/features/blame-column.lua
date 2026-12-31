@@ -1,4 +1,4 @@
--- \hB: date and author left of every line number, as IntelliJ's "Annotate". The
+-- \hb: date and author left of every line number, as IntelliJ's "Annotate". The
 -- ground tells the age: green is the newest commit of the file, red the oldest.
 local api = vim.api
 local M = {}

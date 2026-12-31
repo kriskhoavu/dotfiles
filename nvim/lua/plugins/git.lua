@@ -91,11 +91,11 @@ return {
                 map("n", "<leader>hu", gs.undo_stage_hunk, "Undo stage hunk")
 
                 map("n", "<leader>hb", function()
-                    gs.blame_line({ full = true })
-                end, "Blame line (full)")
-                map("n", "<leader>hB", function()
                     require("features.blame-column").toggle()
                 end, "Toggle blame beside every line")
+                map("n", "<leader>hB", function()
+                    gs.blame_line({ full = true })
+                end, "Blame line (full)")
 
                 map("n", "<leader>hp", gs.preview_hunk, "Preview hunk")
                 -- Every changed file in one scrollable buffer: unstaged, then staged.
